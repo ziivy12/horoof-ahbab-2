@@ -1,0 +1,38 @@
+{
+  "name": "horoof-ahbab-wix",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "astro": "astro",
+    "dev": "wix dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "wix": "wix",
+    "release": "wix release"
+  },
+  "dependencies": {
+    "@wix/astro": "^3.0.0",
+    "@wix/astro-pages": "^3.0.0",
+    "@wix/essentials": "^1.0.6",
+    "@wix/sdk": "^1.21.5",
+    "@wix/secrets": "*",
+    "astro": "^7.3.2",
+    "lucide-react": "^0.468.0",
+    "qrcode.react": "^4.2.0",
+    "socket.io-client": "^4.8.1"
+  },
+  "devDependencies": {
+    "@astrojs/react": "^6.0.6",
+    "@astrojs/check": "^0.9.4",
+    "@types/node": "^22.15.0",
+    "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "@wix/astro-wix-hosting-adapter": "^3.0.0",
+    "@wix/cli": "^1.1.92",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "typescript": "^5.8.3"
+  }
+}

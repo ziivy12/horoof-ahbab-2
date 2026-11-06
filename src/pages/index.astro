@@ -1,0 +1,31 @@
+---
+import Game from '../game/App';
+import '../game/styles.css';
+---
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#563183" />
+    <meta name="description" content="حروف مع أحبابك — مسابقة الحروف العربية للعائلة والأصدقاء، بلوحة سداسية وأجراس حقيقية من جوالات المشاركين." />
+    <meta property="og:title" content="حروف مع أحبابك | جمعتكم أحلى" />
+    <meta property="og:description" content="اجمع فريقك، واختر حرفًا، وتحدَّ أحبابك بأسئلة عربية متنوعة. مسابقة جماعية وتحدٍّ فردي على الجوال والشاشات الكبيرة." />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ar_OM" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>حروف مع أحبابك | جمعتكم أحلى</title>
+  </head>
+  <body>
+    <Game client:only="react" />
+    <noscript>لتشغيل لعبة حروف مع أحبابك، فعّل JavaScript في المتصفح.</noscript>
+    <script is:inline>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').catch(function () {});
+        });
+      }
+    </script>
+  </body>
+</html>

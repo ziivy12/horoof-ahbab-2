@@ -1,0 +1,21 @@
+{
+  "included_files": 44,
+  "source_code_files": 16,
+  "binary_icons": [
+    "public/icon-512.png",
+    "public/icon-192.png"
+  ],
+  "riddle_records": 28,
+  "published_riddles": 0,
+  "backend_source_included": false,
+  "font_files_included": false,
+  "Wix_production_modified": false,
+  "local_engine_tests_executed": 39,
+  "local_engine_tests_passed": 39,
+  "tsx_ts_syntax_files_checked": 11,
+  "typescript_syntax_errors": 0,
+  "draft_riddles_structurally_validated": 28,
+  "astro_build_executed": false,
+  "production_e2e_executed": false,
+  "historical_reference_screenshots": 4
+}

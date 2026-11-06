@@ -29,10 +29,6 @@ test('host, two teams and public screen play a full exchange', async ({page: hos
   await expect(display.locator('.hex-board')).toBeVisible();
 
   await host.getByRole('button', {name: /ابدأ الجولة/}).click();
-  await display.getByRole('button', {name: 'ملء الشاشة'}).click();
-  await expect(display.locator('.display-fullscreen')).toHaveCount(0);
-  await display.evaluate(() => document.exitFullscreen());
-  await expect(display.locator('.display-fullscreen')).toBeVisible();
   await chooseLetter(host);
   await expect(host.getByRole('button', {name: /عرض السؤال وفتح الأجراس/})).toHaveCount(0);
   await expect(playerA.locator('.player-category-help')).toBeVisible();

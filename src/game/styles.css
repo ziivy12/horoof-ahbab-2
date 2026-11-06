@@ -187,5 +187,3 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .buzzer.pending{transform:scale(.97);filter:brightness(1.12);box-shadow:0 0 0 6px #ffe16a88}
 .host-key{font-size:24px;letter-spacing:.14em;color:#ffe16a}
 
-/* Public screen: fullscreen needs a click, so the invitation stays until it is used. */
-.display-fullscreen{position:fixed;left:24px;bottom:24px;z-index:40;display:flex;align-items:center;gap:10px;padding:14px 22px;border-radius:14px;background:#ffe16a;color:#452661;font-weight:800;font-size:18px;box-shadow:0 8px 24px #0005}

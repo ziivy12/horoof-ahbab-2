@@ -1,49 +1,59 @@
-# حروف مع أحبابك — Complete GitHub & Claude Handoff
+# حروف مع أحبابك
 
-**ابدأ بفتح `CLAUDE_START_HERE.md`**. هذه الحزمة هي مشروع المصدر الكامل المتاح من Wix مدمجًا مع أحدث تعديلات غير منشورة وملفات شرح اللعبة، ومُهيّأة لرفعها إلى مستودع GitHub.
+لعبة حروف عربية جماعية: مضيف، فريقان بأجراس من الجوال، شاشة عرض، تحدٍ فردي، وبوابة أسئلة.
 
-## What is actually included
+## البنية
 
-- Source code from the real existing Wix-managed Astro/React/TypeScript website (not a mockup).
-- October 30 unpublished source patch already merged into `src/` and `tests/`.
-- 28 Arabic riddles in **DRAFT** status in `data/riddles_28_draft.json` (never claim they have been published).
-- App icons, static manifests, Arabic UX styling, code for the game UI, host controls, player buzzer, public screen, solo mode, admin UI, and Wix API proxy.
-- Detailed handoff, backend/API requirements, GitHub migration instructions, QA plan, and 4 historical mobile design reference screenshots in `docs/`.
-- The bundled engine test suite was executed during packaging: **39/39 local tests passed**; no full build or production deployment was executed.
+خدمة Node واحدة تقدّم الواجهة و`/api` و`/socket.io` من العنوان نفسه، دون وسيط بين المتصفح وخادم اللعبة.
 
-## What is NOT included
+- `src/game`: واجهة React داخل Astro.
+- `src/shared/engine.ts`: قواعد اللعبة، وهي المرجع الوحيد لها.
+- `server/`: Fastify وSocket.IO والغرف والتحدي الفردي وبوابة الأسئلة.
+- `migrations/`: مخطط PostgreSQL.
+- `data/`: أسئلة بحالة مسودة. لا يُنشر منها شيء تلقائيًا.
 
-- The separate original authoritative game server's source code or its production database/export.
-- Live room data, admin passwords, API access tokens, Wix secrets, production configuration.
-- Bundled font binary files. The CSS now uses Cairo from Google Fonts; see `docs/ASSETS_AND_FONTS.md`.
+كل غرفة لها مالك واحد في الذاكرة، ويُنفَّذ كل أمر من القراءة إلى الاعتماد دون مقاطعة، فلا يمكن لجرسين أن يفوزا معًا. تُدفع الحالة إلى الأجهزة قبل الكتابة في القاعدة، ثم تُحفظ خلال نحو 40 ملّي ثانية. لذلك **يجب تشغيل نسخة واحدة من الخادم**، وقد يضيع آخر أمر عند انهيار مفاجئ. الإيقاف الطبيعي يحفظ كل شيء.
 
-**Critical:** GitHub stores the repository; it does not automatically operate a real-time server. Claude must obtain authorized backend/database access or build and deploy a compatible replacement, with secure migrations and real verification.
+## التشغيل المحلي
 
-## First things to tell Claude
-
-1. Read `CLAUDE_START_HERE.md` and every document under `docs/` before changing source files.
-2. Inspect the existing code and run tests; preserve the brand, UI, and game rules.
-3. Create a *new GitHub repository* from this project or connect the correct user-authorized repository; never push secrets.
-4. For independently deployed hosting, replace Wix-specific server dependencies and the Wix backend proxy safely. Do **not** publish the existing Astro source to GitHub Pages expecting multiplayer/API routes to work.
-5. Reconstruct the server with the existing `src/shared/engine.ts` game rules and a secure database unless the genuine backend source is supplied.
-6. Work in a new deployment until tests pass; do not replace the currently published Wix website without explicit instruction.
-
-## Current known production site
-
-- Name: حروف مع أحبابك
-- Site: https://headless-lhsgklwppoe-ziivysony-1409.wix-site-host.com/
-- Wix site ID: b6dc195d-91a6-47eb-b3ce-d4d742b072cf
-- Wix app/client ID: d4f7052c-6bca-47aa-9436-224d00b72f7f
-- Known original source revision: e271da061cc330a225e35b00c65b05099653d947 (2026-10-30)
-- This handoff is a source snapshot, **not a verified record of the production site as of the day you deploy**.
-
-## Local source commands
-
-```sh
+```bash
 npm ci
+```
+
+```bash
+npm run dev
+```
+
+بلا `DATABASE_URL` يعمل التطوير على قاعدة PGlite المدمجة في `.data/`.
+
+## الفحوص
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm test
+```
+
+```bash
 npm run build
 ```
 
-The current source is tied to Wix Astro and may require Wix-specific environment/CLI setup for builds. Read `docs/DEPLOY_TO_GITHUB_AND_HOSTING.md` for two routes.
+```bash
+npm run test:e2e
+```
 
-No production deployment was performed when this handoff package was assembled.
+## الأسئلة
+
+```bash
+npm run questions:import -- data/starter_questions_draft.json --dry-run
+```
+
+الاستيراد ينشئ مسودات. الخيار `--preserve-status` مخصص لملف تصدير البنك الأصلي فقط، ويحفظ المعرّفات وحالة النشر. انشر الأسئلة من بوابة الأسئلة بعد مراجعتها.
+
+## الإعدادات والنشر
+
+القيم المطلوبة في `.env.example`، وتوضع في مخزن أسرار الاستضافة لا في Git. مسار النشر في `.github/workflows/ci.yml`: يُفحص كل دفع إلى `main`، ولا يُستدعى `DEPLOY_HOOK_URL` إلا بعد نجاح الفحوص.
+
+ملفات Wix القديمة محفوظة للرجوع إليها في `docs/legacy-wix/`. لا يغيّر هذا المستودع موقع Wix الحالي.

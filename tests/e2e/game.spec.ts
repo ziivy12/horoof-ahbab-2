@@ -140,8 +140,9 @@ test('Cairo is served from this origin and the page stays Arabic RTL', async ({p
   const external: string[] = [];
   page.on('request', request => {if (!request.url().startsWith('http://127.0.0.1')) external.push(request.url());});
   await page.goto('/');
-  await page.evaluate(() => document.fonts.ready);
-  expect(await page.evaluate(() => document.fonts.check("700 16px 'Cairo Variable'", 'حروف'))).toBe(true);
+  await expect(page.locator('.game-logo')).toBeVisible();
+  const loaded = await page.evaluate(async () => (await document.fonts.load("700 16px 'Cairo Variable'", 'حروف')).length);
+  expect(loaded).toBeGreaterThan(0);
   expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
   expect(await page.title()).toContain('حروف مع أحبابك');
   expect(external).toEqual([]);

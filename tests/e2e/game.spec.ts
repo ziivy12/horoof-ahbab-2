@@ -49,6 +49,16 @@ test('host, two teams and public screen play a full exchange', async ({page: hos
   await expect(host.locator('.failed-panel')).toBeVisible();
 });
 
+test('a browser that sends only a plain click can still press the buzzer', async ({page: host, browser}) => {
+  const code = await createOnlineRoom(host);
+  const player = await joinAs(browser, code, 'سارة', 0);
+  await host.getByRole('button', {name: /ابدأ الجولة/}).click();
+  await chooseLetter(host);
+  await expect(player.locator('.buzzer.ready')).toBeVisible();
+  await player.evaluate(() => document.querySelector('.buzzer')!.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, detail: 1})));
+  await expect(host.locator('.answering-box')).toContainText('سارة');
+});
+
 test('a correct answer colours the cell and the winning team chooses next', async ({page: host, browser}) => {
   const code = await createOnlineRoom(host);
   const playerA = await joinAs(browser, code, 'سارة', 0);

@@ -296,6 +296,21 @@ test('rooms survive a server restart with sessions, state and used questions int
   } finally {await restarted.stop();}
 });
 
+test('after a restart the room revision never goes backwards, so open phones keep accepting updates', async () => {
+  const local = await startServer();
+  const host = await createRoom(local), player = await joinPlayer(local, host.code, 'أ', 'a');
+  // Presence changes raise the revision without being saved at once; a restart must still stay ahead of them.
+  for (let i = 0; i < 4; i++) (await local.connect({code: host.code, token: player.token})).disconnect();
+  await new Promise(resolve => setTimeout(resolve, 150));
+  const before = (await local.api(`/rooms/${host.code}`, undefined, bearer(player.token))).data.revision;
+  await local.stop(false);
+  const restarted = await startServer({db: local.db, questions: []});
+  try {
+    const after = (await restarted.api(`/rooms/${host.code}`, undefined, bearer(player.token))).data.revision;
+    assert.ok(after >= before, `revision went from ${before} back to ${after}`);
+  } finally {await restarted.stop();}
+});
+
 test('an empty bank gives a clear error rather than a dead room', async () => {
   const empty = await startServer({questions: []});
   try {

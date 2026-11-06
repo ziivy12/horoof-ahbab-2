@@ -6,7 +6,7 @@ import {displayLetter} from './display';
 type Question = { id?:string; letter:string; text:string; answer:string; variants:string[]; category:string; difficulty:string; status:string; verification:string; createdAt?:string; updatedAt?:string };
 type Stats={published:number;draft:number;disabled:number;total:number;target:number;shortfall:number;letters:Record<string,number>;updatedAt:string};
 const alphabet='ا ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي'.split(' ');
-const categories=['معرفة عامة','اللغة العربية','أمثال شعبية','ألغاز','جغرافيا','علوم','تاريخ','حيوانات وطبيعة','رياضة','الحياة اليومية'];
+const categories=['معرفة عامة','إسلاميات','اللغة العربية','أمثال شعبية','ألغاز','جغرافيا','علوم','تاريخ','حيوانات وطبيعة','رياضة','الحياة اليومية'];
 const blank=():Question=>({letter:'ا',text:'',answer:'',variants:[],category:'معرفة عامة',difficulty:'medium',status:'draft',verification:''});
 const statusName:Record<string,string>={published:'منشور',draft:'مسودة',disabled:'معطّل'};
 const difficultyName:Record<string,string>={easy:'سهل',medium:'متوسط',hard:'صعب'};

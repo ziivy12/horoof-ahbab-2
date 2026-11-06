@@ -14,13 +14,6 @@ readFileSync('data/starter_questions_source.tsv', 'utf8').split(/\r?\n/).filter(
   if (errors.length) failures.push(`${index + 1} ${answer}: ${errors.join('، ')}`);
   records.push(record);
 });
-// The 28 draft riddles were solved independently. The seat puzzle is left out because its answer is stated in its text.
-const riddles: Question[] = JSON.parse(readFileSync('data/riddles_28_draft.json', 'utf8'));
-for (const riddle of riddles.filter(item => item.id !== 'draft-riddle-20261030-015')) {
-  const errors = validateQuestion(riddle, records);
-  if (errors.length) failures.push(`${riddle.id}: ${errors.join('، ')}`);
-  records.push(riddle);
-}
 if (failures.length) {console.error(failures.join('\n')); process.exit(1);}
 writeFileSync('data/starter_questions_draft.json', JSON.stringify(records, null, 2) + '\n');
 const letters = new Set(records.map(q => q.letter));

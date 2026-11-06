@@ -17,7 +17,7 @@ export interface Room {
 const TIMER_CHOICES = [0, 15, 30, 45, 60, 90];
 const MAX_PARTICIPANTS = 200;
 const SAVE_DELAY_MS = 40;
-const ALLOWED_COMMANDS = new Set(['start', 'select', 'beginQuestion', 'requestCategoryHelp', 'applyCategoryHelp', 'cancelCategoryHelp', 'open', 'close', 'buzz', 'correct', 'transfer', 'incorrect', 'replace', 'reveal', 'cancel', 'pause', 'resume', 'nextRound', 'declare', 'undo', 'updateSettings']);
+const ALLOWED_COMMANDS = new Set(['start', 'select', 'beginQuestion', 'requestCategoryHelp', 'useHint', 'applyCategoryHelp', 'cancelCategoryHelp', 'open', 'close', 'buzz', 'correct', 'transfer', 'incorrect', 'replace', 'reveal', 'cancel', 'pause', 'resume', 'nextRound', 'declare', 'undo', 'updateSettings']);
 const cleanName = (value: unknown, limit: number) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, limit);
 const arabic = /[؀-ۿ]/;
 /** Engine assertions carry reviewed Arabic messages; anything else stays out of responses. */

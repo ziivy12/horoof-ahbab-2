@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applyCommand,createGame,publicState,type Actor,type Config,type GameState,type Question} from '../src/shared/engine';
+import {answerHint,applyCommand,createGame,publicState,type Actor,type Config,type GameState,type Question} from '../src/shared/engine';
 
 const host:Actor={role:'host'};
 const playerA:Actor={role:'participant',participantId:'a-1',name:'أحمد',team:'a'};
@@ -112,15 +112,52 @@ test('previous game snapshots keep playing and gain safe defaults',()=>{
  const continued=act(legacy,'buzz',{},playerA);assert.equal(continued.status,'answering');
 });
 
-test('adult group play prioritizes medium/hard questions while never repeating them',()=>{
- const pool:Question[]=[
-  question('challenge-easy','الباب','ألغاز','easy'),
-  question('challenge-hard','البكرة','ألغاز','hard')
- ];
+test('another question comes from a different category whenever the letter has one',()=>{
+ for(let run=0;run<40;run++){
+  let s=selected();
+  const seen=[s.current!.question.category];
+  for(let i=0;i<3;i++){
+   const before=s.current!.question.category;
+   s=act(s,'replace');
+   assert.notEqual(s.current!.question.category,before,'the same category came straight back');
+   seen.push(s.current!.question.category);
+  }
+  assert.ok(new Set(seen).size>=3,'categories should vary across consecutive questions');
+ }
+});
+
+test('category variety never blocks play or repeats a question when one category is left',()=>{
+ const pool:Question[]=[question('same-1','الباب','ألغاز','medium'),question('same-2','البكرة','ألغاز','medium')];
  let s=createGame({size:4},pool,1000);
  s=act(s,'start',{},host,pool);
  s=act(s,'select',{cellId:s.cells[0].id},host,pool);
- assert.equal(s.current!.question.id,'challenge-hard');
+ const first=s.current!.question.id;
  s=act(s,'replace',{},host,pool);
- assert.equal(s.current!.question.id,'challenge-easy','fallback is allowed after all challenging questions were used');
+ assert.notEqual(s.current!.question.id,first);
+});
+
+test('category help still gives the chosen category, even if it was just used',()=>{
+ let s=selected();
+ const category=s.current!.question.category;
+ s=act(s,'requestCategoryHelp',{},playerA);
+ const available=s.preQuestionCategories.includes(category);
+ if(available){s=act(s,'applyCategoryHelp',{requestId:s.categoryHelp.pending!.requestId,category});assert.equal(s.current!.question.category,category);}
+});
+
+test('the recent-category memory stays out of what clients receive',()=>{
+ for(const role of ['host','participant','display'] as const)assert.equal(publicState(selected(),role).recentCategories,undefined);
+});
+
+test('a hint reveals only part of the answer, once per team per round',()=>{
+ assert.equal(answerHint('البرق').includes('ق'),false);
+ assert.ok(answerHint('المحيط الهادئ').includes('_'));
+ let s=selected();
+ failsUnchanged(s,()=>act(s,'useHint',{team:'b'},playerA));
+ s=act(s,'useHint',{},playerA);
+ assert.ok(s.current!.hint);assert.equal(s.status,'buzzing');assert.equal(s.categoryHelp.used.a,true);
+ assert.equal(publicState(s,'participant').current.hint,s.current!.hint);
+ assert.equal(publicState(s,'participant').current.question.answer,undefined);
+ failsUnchanged(s,()=>act(s,'useHint',{},playerB));
+ s=act(s,'buzz',{},playerA);
+ failsUnchanged(s,()=>act(s,'useHint',{},playerB));
 });

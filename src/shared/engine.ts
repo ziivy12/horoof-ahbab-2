@@ -21,6 +21,8 @@ export interface BuzzerWinner {participantId: string; name: string; team: TeamId
 export interface ActiveQuestion {
  id: string; attemptId: string; cellId: string; question: Question; winner: BuzzerWinner | null;
  failedTeams: TeamId[]; deadline: number | null; answerRevealed: boolean; helpCategories?: string[];
+ /** Partly masked answer, shown to everyone once a team uses its hint. */
+ hint?: string;
 }
 export interface CategoryHelpRequest {team:TeamId; requestId:string; questionId:string; attemptId:string; wasBuzzing:boolean; cellId?:string}
 export interface CategoryHelpState {round: number; used: Record<TeamId,boolean>; pending: CategoryHelpRequest|null}
@@ -31,6 +33,8 @@ export interface GameState extends UndoSnapshot {
  config: Config; round: number; version: number; paused: boolean; pauseRemaining: number|null;
  categoryHelp: CategoryHelpState; preSelectedCellId: string|null; preQuestionCategories: string[]; usedQuestionIds:string[]; usedQuestionFingerprints:string[];
  processedCommandIds: string[]; undoSnapshot: UndoSnapshot|null; createdAt: number; updatedAt: number;
+ /** Categories of the latest questions, newest last. Excluded from undo, like question history. */
+ recentCategories?: string[];
 }
 export interface Actor {role: Role; participantId?: string; name?: string; team?: TeamId}
 export interface Command {id: string; type: string; payload?: Record<string,any>}
@@ -74,6 +78,15 @@ export function cleanConfig(input: Partial<Config>={}): Config {
 export function playableQuestions(questions:Question[], config:Config):Question[] {
  // Ignore category/difficulty retained in older rooms as well as incoming settings.
  return questions.filter(q=>q&&q.status==='published' && !validateQuestion(q,config.questionRule).length);
+}
+const RECENT_CATEGORY_MEMORY=4;
+/** Shows the opening letters of each word, about a third of it, and masks the rest. */
+export function answerHint(answer:string):string {
+ return normalizeArabic(answer).split(' ').map(word=>{
+  const letters=[...word],prefix=word.startsWith('ال')&&letters.length>3?2:0;
+  const shown=prefix+Math.max(1,Math.ceil((letters.length-prefix)/3));
+  return letters.map((letter,index)=>index<shown?letter:'_').join(' ');
+ }).join('   ');
 }
 function freshCategoryHelp(round:number):CategoryHelpState {return {round,used:{a:false,b:false},pending:null};}
 /** Upgrade a cloned legacy state without touching its active question or help credits. */
@@ -146,11 +159,14 @@ function pickQuestion(s:GameState,cell:Cell,questions:Question[],commandId:strin
  assert(pool.length,category===undefined?'لا توجد أسئلة منشورة لهذا الحرف. اختر حرفًا آخر.':'لا يوجد سؤال بديل منشور لهذا الحرف في الفئة المختارة');
  const available=unseenQuestions(s,pool);
  assert(available.length,category===undefined?'انتهت الأسئلة الجديدة لهذا الحرف في هذه المسابقة. اختر حرفًا آخر.':'انتهت الأسئلة الجديدة لهذا الحرف في الفئة المختارة. اختر فئة أخرى.');
- // Adult group play: prefer medium and hard questions while keeping an easy
- // fallback when that is all a letter has left (never recycle used prompts).
- const challenging=available.filter(question=>question.difficulty==='medium'||question.difficulty==='hard');
- const choices=challenging.length?challenging:available;
+ // Vary categories: skip the last few when the letter allows it, and always try to
+ // avoid the one just shown, so a replaced question comes from a different category.
+ const recent=s.recentCategories??[];
+ const notRecent=available.filter(question=>!recent.includes(question.category));
+ const notLast=available.filter(question=>question.category!==recent[recent.length-1]);
+ const choices=category!==undefined?available:notRecent.length?notRecent:notLast.length?notLast:available;
  const q=structuredClone(choices[Math.floor(Math.random()*choices.length)]);
+ s.recentCategories=[...recent,q.category].slice(-RECENT_CATEGORY_MEMORY);
  s.usedQuestionIds.push(q.id);const fingerprint=questionFingerprint(q);if(fingerprint)s.usedQuestionFingerprints.push(fingerprint);
  s.preSelectedCellId=null;s.preQuestionCategories=[];
  s.current={id:`${s.round}:${commandId}`,attemptId:`${commandId}:0`,cellId:cell.id,question:q,winner:null,failedTeams:[],deadline:null,answerRevealed:false,helpCategories:helpCategoriesFor(s,q,questions)};
@@ -188,7 +204,7 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
  if(state.processedCommandIds.includes(command.id)) return state;
  if(command.type==='buzz')assert(state.current&&command.payload?.questionId===state.current.id&&command.payload?.attemptId===state.current.attemptId,'طلب جرس قديم: انتهى السؤال أو تغيرت فرصة الإجابة');
  const p=command.payload??{}; const type=command.type;
- assert(actor.role==='host'||['buzz','select','requestCategoryHelp'].includes(type),'هذه العملية للمضيف فقط');
+ assert(actor.role==='host'||['buzz','select','requestCategoryHelp','useHint'].includes(type),'هذه العملية للمضيف فقط');
  assert(!state.paused||['resume','undo'].includes(type),'المسابقة متوقفة مؤقتًا');
  const s=structuredClone(state);
  initializeState(s,questions);
@@ -239,6 +255,16 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
   assert(s.preQuestionCategories.length,'لا توجد فئة تحتوي على سؤال جديد لهذا الحرف لم يظهر في هذه المسابقة');
   s.categoryHelp.pending={team,requestId:command.id,questionId:s.current?.id??'',attemptId:s.current?.attemptId??'',wasBuzzing:s.status==='buzzing',cellId:cell.id};
   break;}
+ case 'useHint':{
+  preHelpCell();
+  assert(s.current,'التلميح متاح بعد ظهور السؤال');
+  const team=actor.role==='host'?p.team:actor.team;
+  assert(team==='a'||team==='b','حدّد الفريق الذي يطلب التلميح');
+  if(actor.role==='participant')assert(actor.participantId&&(p.team===undefined||p.team===actor.team),'يمكنك طلب التلميح لفريقك فقط');
+  assert(!s.categoryHelp.used[team as TeamId],'استخدم هذا الفريق تلميحه في هذه الجولة');
+  assert(!s.current.hint,'ظهر التلميح بالفعل لهذا السؤال');
+  s.current.hint=answerHint(s.current.question.answer);
+  s.categoryHelp.used[team as TeamId]=true;break;}
  case 'applyCategoryHelp':{
   const {cell,pending}=pendingHelp();
   assert(!s.categoryHelp.used[pending.team],'استخدم هذا الفريق مساعدة اختيار الفئة في هذه الجولة');
@@ -313,7 +339,7 @@ export function expireDeadline(state:GameState,now=Date.now()):GameState {
  return applyCommand(state,{id:`timeout:${state.current.id}:${state.current.attemptId}`,type:'incorrect',payload:{questionId:state.current.id,attemptId:state.current.attemptId}},{role:'host'},[],now);
 }
 export function publicState(state:GameState,role:Role):any {
- const s:any=structuredClone(state);initializeState(s);delete s.undoSnapshot;delete s.processedCommandIds;
+ const s:any=structuredClone(state);initializeState(s);delete s.undoSnapshot;delete s.processedCommandIds;delete s.recentCategories;
  if(s.lastResult){
   const result=s.lastResult,q=result.question,text=role==='host'||(role==='display'&&s.config.showQuestion)?(q.text??q.question):'';
   s.lastResult={questionId:result.questionId,cellId:result.cellId,team:result.team,answeredAt:result.answeredAt,question:{id:q.id,letter:q.letter,text,question:text,category:q.category,difficulty:q.difficulty,answer:q.answer,variants:q.variants}};

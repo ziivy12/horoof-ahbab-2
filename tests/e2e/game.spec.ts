@@ -72,19 +72,16 @@ test('a correct answer colours the cell and the winning team chooses next', asyn
   await expect(host.locator('.public-question h2')).toBeVisible();
 });
 
-test('a player requests category help and the host applies it', async ({page: host, browser}) => {
+test('a player asks for a hint once per round and everyone sees it, without the answer', async ({page: host, browser}) => {
   const code = await createOnlineRoom(host);
   const playerA = await joinAs(browser, code, 'سارة', 0);
   await host.getByRole('button', {name: /ابدأ الجولة/}).click();
   await chooseLetter(host);
-  const first = await host.locator('.public-question h2').textContent();
-  await playerA.getByRole('button', {name: 'طلب اختيار فئة'}).click();
-  await expect(host.locator('.category-help-pending')).toBeVisible();
-  await expect(playerA.locator('.buzzer.ready')).toHaveCount(0);
-  await host.locator('.category-help-pending select').selectOption({index: 1});
-  await host.getByRole('button', {name: /اختيار الفئة وعرض السؤال/}).click();
-  await expect(host.locator('.public-question h2')).not.toHaveText(first!);
+  await playerA.getByRole('button', {name: 'طلب تلميح'}).click();
+  await expect(host.locator('.answer-hint')).toContainText('_');
+  await expect(playerA.locator('.answer-hint')).toContainText('_');
   await expect(playerA.locator('.buzzer.ready')).toBeVisible();
+  await expect(playerA.getByRole('button', {name: 'استخدم فريقك التلميح'})).toBeDisabled();
 });
 
 test('a host rejoins with the key and refresh keeps every role in the room', async ({page: host, browser}) => {

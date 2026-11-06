@@ -37,15 +37,11 @@ await send('start');
 for (let round = 0; round < rounds; round++) {
   const cell = state.cells.find((candidate: any) => !candidate.owner && !candidate.used);
   if (!cell) break;
-  let started = performance.now(), arrived = pushed(display, s => s.status === 'preQuestion');
+  let started = performance.now(), arrived = pushed(display, s => s.status === 'buzzing');
+  const opening = pushed(socketA, s => s.status === 'buzzing');
   try {await send('select', {cellId: cell.id});}
   catch {cell.used = true; continue;} // This letter has no unseen question left in the match.
-  record('select cell → preQuestion on screen', await arrived - started);
-
-  started = performance.now(); arrived = pushed(display, s => s.status === 'buzzing');
-  const opening = pushed(socketA, s => s.status === 'buzzing');
-  await send('beginQuestion');
-  record('beginQuestion → question on screen', await arrived - started);
+  record('select cell → question on screen', await arrived - started);
   await opening;
 
   const {id: questionId, attemptId} = state.current;

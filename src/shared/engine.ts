@@ -154,8 +154,9 @@ function pickQuestion(s:GameState,cell:Cell,questions:Question[],commandId:strin
  s.usedQuestionIds.push(q.id);const fingerprint=questionFingerprint(q);if(fingerprint)s.usedQuestionFingerprints.push(fingerprint);
  s.preSelectedCellId=null;s.preQuestionCategories=[];
  s.current={id:`${s.round}:${commandId}`,attemptId:`${commandId}:0`,cellId:cell.id,question:q,winner:null,failedTeams:[],deadline:null,answerRevealed:false,helpCategories:helpCategoriesFor(s,q,questions)};
+ s.preQuestionCategories=s.current.helpCategories??[];
  s.lastResult=null;
- // The question and buzzer are revealed together AFTER the pre-question help window.
+ // The question and buzzer are revealed together.
  s.status='buzzing';
 }
 function finishRound(s:GameState,team:TeamId,path:string[]=[]):void {
@@ -195,8 +196,10 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
  const active=()=>{assert(s.current,'لا يوجد سؤال نشط');assert(p.questionId===s.current.id,'هذا الطلب يخص سؤالًا سابقًا أو يفتقد معرّف السؤال');assert(p.attemptId===s.current.attemptId,'انتهت فرصة الإجابة هذه أو يفتقد الطلب معرّفها');return s.current;};
  const helpActive=()=>{assert(Number.isInteger(p.round)&&p.round===s.round,'طلب المساعدة يخص جولة سابقة أو يفتقد رقم الجولة');return active();};
  const preHelpCell=()=>{
-  assert(s.status==='preQuestion'&&!!s.preSelectedCellId,'المساعدة متاحة بعد اختيار الحرف وقبل ظهور السؤال فقط');
-  const cell=s.cells.find(c=>c.id===s.preSelectedCellId);
+  // Rooms saved in the older preQuestion phase can still finish their help window.
+  const beforeFirstBuzz=s.status==='buzzing'&&!!s.current&&!s.current.winner&&!s.current.failedTeams.length;
+  assert((s.status==='preQuestion'&&!!s.preSelectedCellId)||beforeFirstBuzz,'المساعدة متاحة بعد ظهور السؤال وقبل أول ضغطة جرس فقط');
+  const cell=s.cells.find(c=>c.id===(s.status==='preQuestion'?s.preSelectedCellId:s.current!.cellId));
   assert(cell&&!cell.owner,'الخلية لم تعد متاحة');
   assert(p.round===s.round&&p.cellId===cell.id,'طلب المساعدة قديم أو لا يخص الخلية المحددة');
   return cell;
@@ -216,9 +219,8 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
   const cell=s.cells.find(c=>c.id===p.cellId);assert(cell&&!cell.owner,'اختر خلية غير مملوكة');
   const candidates=unseenQuestions(s,playableQuestions(questions,s.config)).filter(question=>normalizeArabic(question.letter)===normalizeArabic(cell.letter));
   assert(candidates.length,'انتهت الأسئلة الجديدة لهذا الحرف في هذه المسابقة. اختر حرفًا آخر.');
-  s.preSelectedCellId=cell.id;
-  s.preQuestionCategories=helpCategoriesForCell(s,cell.letter,questions);
-  s.current=null;s.lastResult=null;s.status='preQuestion';break;}
+  // Choosing a letter shows the question and opens the buzzers in one transition.
+  pickQuestion(s,cell,questions,command.id);break;}
  case 'beginQuestion':{
   assert(s.status==='preQuestion'&&!s.categoryHelp.pending,'اختر الحرف أولًا وأكمل طلب المساعدة قبل ظهور السؤال');
   const cell=s.cells.find(c=>c.id===s.preSelectedCellId);
@@ -235,7 +237,7 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
   assert(!s.categoryHelp.used[team as TeamId],'استخدم هذا الفريق مساعدة اختيار الفئة في هذه الجولة');
   s.preQuestionCategories=helpCategoriesForCell(s,cell.letter,questions);
   assert(s.preQuestionCategories.length,'لا توجد فئة تحتوي على سؤال جديد لهذا الحرف لم يظهر في هذه المسابقة');
-  s.categoryHelp.pending={team,requestId:command.id,questionId:'',attemptId:'',wasBuzzing:false,cellId:cell.id};
+  s.categoryHelp.pending={team,requestId:command.id,questionId:s.current?.id??'',attemptId:s.current?.attemptId??'',wasBuzzing:s.status==='buzzing',cellId:cell.id};
   break;}
  case 'applyCategoryHelp':{
   const {cell,pending}=pendingHelp();

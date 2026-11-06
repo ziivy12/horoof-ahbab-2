@@ -74,8 +74,6 @@ test('a definite answer remains selectable on its stem letter and hidden from th
  assert.ok(state.cells.every(cell=>cell.letter==='ط'));
  state=applyCommand(state,{id:'article-start',type:'start'},host,pool,1000);
  state=applyCommand(state,{id:'article-select',type:'select',payload:{cellId:state.cells[0].id}},host,pool,1001);
- assert.equal(state.status,'preQuestion');
- state=applyCommand(state,{id:'article-begin',type:'beginQuestion'},host,pool,1002);
  assert.equal(state.status,'buzzing');assert.equal(state.current!.question.answer,'الطنان');
  assert.equal(publicState(state,'display').current.question.answer,undefined);
  assert.equal(validateQuestion({...q,letter:'ا'}).length>0,true);

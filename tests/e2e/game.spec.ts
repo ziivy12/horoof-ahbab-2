@@ -29,12 +29,13 @@ test('host, two teams and public screen play a full exchange', async ({page: hos
   await expect(display.locator('.hex-board')).toBeVisible();
 
   await host.getByRole('button', {name: /ابدأ الجولة/}).click();
+  await display.getByRole('button', {name: 'ملء الشاشة'}).click();
+  await expect(display.locator('.display-fullscreen')).toHaveCount(0);
+  await display.evaluate(() => document.exitFullscreen());
+  await expect(display.locator('.display-fullscreen')).toBeVisible();
   await chooseLetter(host);
-  await expect(host.getByRole('button', {name: /عرض السؤال وفتح الأجراس/})).toBeVisible();
+  await expect(host.getByRole('button', {name: /عرض السؤال وفتح الأجراس/})).toHaveCount(0);
   await expect(playerA.locator('.player-category-help')).toBeVisible();
-  await expect(display.locator('.public-question')).toHaveCount(0);
-
-  await host.getByRole('button', {name: /عرض السؤال وفتح الأجراس/}).click();
   const question = (await host.locator('.public-question h2').textContent())!;
   await expect(display.locator('.public-question h2')).toHaveText(question);
   await expect(playerA.locator('.buzzer.ready')).toBeVisible();
@@ -57,13 +58,12 @@ test('a correct answer colours the cell and the winning team chooses next', asyn
   const playerA = await joinAs(browser, code, 'سارة', 0);
   await host.getByRole('button', {name: /ابدأ الجولة/}).click();
   await chooseLetter(host);
-  await host.getByRole('button', {name: /عرض السؤال وفتح الأجراس/}).click();
   await playerA.locator('.buzzer').click();
   await host.getByRole('button', {name: 'صحيحة'}).click();
   await expect(host.locator('.correct-answer-result')).toBeVisible();
   await expect(playerA.locator('.player-board')).toBeVisible();
   await playerA.locator('.player-board .hex-cell:not(.disabled)').first().click();
-  await expect(host.locator('.pre-question-controls')).toBeVisible();
+  await expect(host.locator('.public-question h2')).toBeVisible();
 });
 
 test('a player requests category help and the host applies it', async ({page: host, browser}) => {
@@ -71,11 +71,13 @@ test('a player requests category help and the host applies it', async ({page: ho
   const playerA = await joinAs(browser, code, 'سارة', 0);
   await host.getByRole('button', {name: /ابدأ الجولة/}).click();
   await chooseLetter(host);
+  const first = await host.locator('.public-question h2').textContent();
   await playerA.getByRole('button', {name: 'طلب اختيار فئة'}).click();
   await expect(host.locator('.category-help-pending')).toBeVisible();
+  await expect(playerA.locator('.buzzer.ready')).toHaveCount(0);
   await host.locator('.category-help-pending select').selectOption({index: 1});
   await host.getByRole('button', {name: /اختيار الفئة وعرض السؤال/}).click();
-  await expect(host.locator('.public-question h2')).toBeVisible();
+  await expect(host.locator('.public-question h2')).not.toHaveText(first!);
   await expect(playerA.locator('.buzzer.ready')).toBeVisible();
 });
 

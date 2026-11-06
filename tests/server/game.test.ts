@@ -81,12 +81,12 @@ test('no question or answer reaches a player, and no answer reaches the screen, 
   assert.equal(displayRest.current.question.text, secret.text, 'the public screen shows the live question');
 });
 
-test('pre-question exposes no question to anyone, including the host', async () => {
+test('choosing a letter opens the question and buzzers with no confirmation step', async () => {
   const host = await createRoom(server);
   await act(server, host, 'start');
   const state = (await act(server, host, 'select', {cellId: host.state.cells[0].id})).data;
-  assert.equal(state.status, 'preQuestion');
-  assert.equal(state.current, null);
+  assert.equal(state.status, 'buzzing');
+  assert.ok(state.current.question.text);
 });
 
 test('simultaneous buzzes produce exactly one winner, over sockets and HTTP together', async () => {
@@ -144,7 +144,7 @@ test('correct answer awards the cell and the next choice to the winning team', a
   assert.equal((await view(host.code, a.token)).lastResult.question.answer, opened.current.question.answer);
   const free = state.cells.find((c: any) => !c.owner).id;
   const chosen = await server.api(`/rooms/${host.code}/action`, {token: a.token, action: {id: commandId(), type: 'select', payload: {cellId: free}}});
-  assert.equal(chosen.data.status, 'preQuestion');
+  assert.equal(chosen.data.status, 'buzzing');
 });
 
 test('server timers move the turn and reveal the answer with nobody clicking', async () => {
@@ -169,12 +169,13 @@ test('category help: per-team credit, cancel keeps it, apply spends it and narro
   const host = await createRoom(server), a = await joinPlayer(server, host.code, 'أ', 'a'), b = await joinPlayer(server, host.code, 'ب', 'b');
   await act(server, host, 'start');
   const selected = (await act(server, host, 'select', {cellId: host.state.cells[0].id})).data;
-  const context = {round: selected.round, cellId: selected.preSelectedCellId};
+  const context = {round: selected.round, cellId: selected.current.cellId};
   const help = (player: {token: string}) => server.api(`/rooms/${host.code}/action`, {token: player.token, action: {id: commandId(), type: 'requestCategoryHelp', payload: context}});
   const pending = (await help(a)).data.categoryHelp.pending;
   assert.equal(pending.team, 'a');
   assert.equal((await help(b)).status, 409, 'only one pending request at a time');
-  assert.equal((await act(server, host, 'beginQuestion')).status, 409, 'question waits for the request');
+  const blocked = await server.api(`/rooms/${host.code}/buzz`, {token: b.token, questionId: selected.current.id, attemptId: selected.current.attemptId});
+  assert.equal(blocked.status, 409, 'buzzers wait for the request');
   const cancelled = (await act(server, host, 'cancelCategoryHelp', {round: selected.round, requestId: pending.requestId, cellId: context.cellId})).data;
   assert.equal(cancelled.categoryHelp.used.a, false);
   const again = (await help(a)).data.categoryHelp.pending;
@@ -183,7 +184,8 @@ test('category help: per-team credit, cancel keeps it, apply spends it and narro
   assert.equal(applied.current.question.category, 'علوم');
   assert.equal(applied.categoryHelp.used.a, true);
   assert.equal(applied.categoryHelp.used.b, false);
-  assert.equal((await help(b)).status, 409, 'help closes once the question is visible');
+  await server.api(`/rooms/${host.code}/buzz`, {token: a.token, questionId: applied.current.id, attemptId: applied.current.attemptId});
+  assert.equal((await help(b)).status, 409, 'help closes at the first buzz');
 });
 
 test('questions never repeat in a match across replace, undo and help', async () => {
@@ -191,8 +193,7 @@ test('questions never repeat in a match across replace, undo and help', async ()
   await act(server, host, 'start');
   const state = await view(host.code, host.token), seen = new Set<string>();
   const letterCells = state.cells.filter((cell: any) => cell.letter === state.cells[0].letter);
-  await act(server, host, 'select', {cellId: letterCells[0].id});
-  let current = (await act(server, host, 'beginQuestion')).data;
+  let current = (await act(server, host, 'select', {cellId: letterCells[0].id})).data;
   seen.add(current.current.question.id);
   for (let i = 0; i < 3; i++) {
     const result = await act(server, host, 'replace');
@@ -268,7 +269,7 @@ test('local rooms are host-run: host records the buzz and players cannot join', 
   assert.equal(state.current.winner.team, 'b');
 });
 
-test('hidden mode shows the chosen letter on the public screen during pre-question', async () => {
+test('hidden mode shows only the chosen letter on the public screen', async () => {
   const host = await createRoom(server, {mode: 'hidden'});
   await act(server, host, 'start');
   const cell = host.state.cells[3];

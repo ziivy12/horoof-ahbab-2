@@ -72,8 +72,7 @@ export async function openQuestion(server: Server, host: {code: string; token: s
   const view = (await server.api(`/rooms/${host.code}`, undefined, {Authorization: `Bearer ${host.token}`})).data;
   if (view.status === 'waiting') await act(server, host, 'start');
   const free = view.cells.filter((cell: any) => !cell.owner);
-  await act(server, host, 'select', {cellId: free[cellIndex].id});
-  return (await act(server, host, 'beginQuestion')).data;
+  return (await act(server, host, 'select', {cellId: free[cellIndex].id})).data;
 }
 export const deepKeys = (value: unknown, found = new Set<string>()) => {
   if (Array.isArray(value)) value.forEach(item => deepKeys(item, found));

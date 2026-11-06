@@ -11,7 +11,7 @@ export interface Db {
 export async function openDb(url?: string, dataDir?: string): Promise<Db> {
   if (url) {
     const {default: pg} = await import('pg');
-    const needsTls = !/@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(url) && !/sslmode=disable/.test(url);
+    const needsTls = process.env.DATABASE_SSL !== 'false' && !/@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(url) && !/sslmode=disable/.test(url);
     const pool = new pg.Pool({connectionString: url, max: 6, ...(needsTls ? {ssl: {rejectUnauthorized: false}} : {})});
     pool.on('error', error => console.error(JSON.stringify({level: 'error', msg: 'pg pool', error: error.message})));
     return {

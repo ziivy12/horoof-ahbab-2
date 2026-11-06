@@ -29,20 +29,3 @@ jobs:
           name: playwright-report
           path: playwright-report
           retention-days: 7
-
-  # Runs only after verification passes, so a failing commit never reaches the preview.
-  deploy:
-    needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment: preview
-    steps:
-      - name: Trigger deployment
-        env:
-          DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
-        run: |
-          if [ -z "$DEPLOY_HOOK_URL" ]; then
-            echo "DEPLOY_HOOK_URL is not set; skipping deployment."
-            exit 0
-          fi
-          curl --fail --silent --show-error -X POST "$DEPLOY_HOOK_URL"

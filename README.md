@@ -54,6 +54,6 @@ npm run questions:import -- data/starter_questions_draft.json --dry-run
 
 ## الإعدادات والنشر
 
-القيم المطلوبة في `.env.example`، وتوضع في مخزن أسرار الاستضافة لا في Git. مسار النشر في `.github/workflows/ci.yml`: يُفحص كل دفع إلى `main`، ولا يُستدعى `DEPLOY_HOOK_URL` إلا بعد نجاح الفحوص.
+القيم المطلوبة في `.env.example`، وتوضع في مخزن أسرار الاستضافة لا في Git. يُفحص كل دفع إلى `main` عبر `.github/workflows/ci.yml`، ويعيد Render النشر تلقائيًا بعد نجاح الفحوص حسب `render.yaml`. قاعدة Render المجانية تنتهي بعد 30 يومًا، فهي للتجربة فقط.
 
 ملفات Wix القديمة محفوظة للرجوع إليها في `docs/legacy-wix/`. لا يغيّر هذا المستودع موقع Wix الحالي.

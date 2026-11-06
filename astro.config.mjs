@@ -1,14 +1,11 @@
-import { defineConfig } from 'astro/config';
-import wix from '@wix/astro';
-import wixPages from '@wix/astro-pages';
+import {defineConfig} from 'astro/config';
 import react from '@astrojs/react';
-import wixHostingAdapter from '@wix/astro-wix-hosting-adapter';
 
+// Static client shell. The Fastify service in server/ serves it and owns /api and /socket.io,
+// so browsers talk to the game server directly on one origin with no proxy hop.
 export default defineConfig({
-  integrations: [wix(), wixPages(), react()],
-  security: {checkOrigin: false},
-  adapter: wixHostingAdapter(),
-  image: {domains: ['static.wixstatic.com']},
-  output: 'server',
-  devToolbar: {enabled: false}
+  integrations: [react()],
+  output: 'static',
+  devToolbar: {enabled: false},
+  vite: {server: {proxy: {'/api': 'http://localhost:3000', '/socket.io': {target: 'http://localhost:3000', ws: true}}}}
 });

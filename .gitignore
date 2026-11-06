@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-server/
+.data/
 .astro/
 .wix/
 .env
@@ -13,10 +15,3 @@ coverage/
 playwright-report/
 test-results/
 *.zip
-# Binary font assets were intentionally excluded from this handoff.
-*.ttf
-*.otf
-*.woff
-*.woff2
-*.eot
-*.ttc

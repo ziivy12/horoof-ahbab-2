@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-server
+.data
+.astro
+.git
+.env
+.env.*
+tests
+docs
+test-results
+playwright-report

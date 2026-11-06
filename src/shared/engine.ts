@@ -324,6 +324,6 @@ export function publicState(state:GameState,role:Role):any {
    s.current.question={id:q.id,letter:q.letter,text:questionText,question:questionText,category:q.category,difficulty:q.difficulty,...(s.current.answerRevealed?{answer:q.answer,variants:q.variants}: {})};
   }
  }
- if(s.config.mode==='hidden'&&role!=='host')s.cells=s.cells.map((c:Cell)=>({...c,letter:c.id===s.current?.cellId||c.owner?c.letter:''}));
+ if(s.config.mode==='hidden'&&role!=='host')s.cells=s.cells.map((c:Cell)=>({...c,letter:c.id===s.current?.cellId||c.id===s.preSelectedCellId||c.owner?c.letter:''}));
  return s;
 }

@@ -138,7 +138,7 @@ for (const width of [320, 360, 390, 430, 768, 1366, 1920]) test(`no horizontal o
 
 test('Cairo is served from this origin and the page stays Arabic RTL', async ({page}) => {
   const external: string[] = [];
-  page.on('request', request => {if (!request.url().startsWith('http://127.0.0.1')) external.push(request.url());});
+  page.on('request', request => {if (new URL(request.url()).origin !== new URL(page.url() === 'about:blank' ? request.url() : page.url()).origin) external.push(request.url());});
   await page.goto('/');
   await expect(page.locator('.game-logo')).toBeVisible();
   const loaded = await page.evaluate(async () => (await document.fonts.load("700 16px 'Cairo Variable'", 'حروف')).length);

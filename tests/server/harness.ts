@@ -63,7 +63,7 @@ export async function createRoom(server: Server, config: object = {}, local = fa
   return data as {code: string; token: string; role: string; state: any};
 }
 export async function joinPlayer(server: Server, code: string, name: string, team: 'a' | 'b') {
-  const {data, status} = await server.api(`/rooms/${code}/join`, {name, team});
+  const {data, status} = await server.api(`/rooms/${code}/join`, {name, team, teamName: team === 'a' ? 'فريق الشمال' : 'فريق الجنوب'});
   if (status !== 200) throw new Error(`join failed: ${JSON.stringify(data)}`);
   return data as {code: string; token: string; participantId: string; team: string; state: any};
 }

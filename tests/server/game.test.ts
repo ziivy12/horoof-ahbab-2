@@ -322,3 +322,15 @@ test('an empty bank gives a clear error rather than a dead room', async () => {
     assert.match(result.data.error, /لا توجد أسئلة/);
   } finally {await empty.stop();}
 });
+
+test('the first participant of each team names it; later members join the named team', async () => {
+  const host = await createRoom(server);
+  const nameless = await server.api(`/rooms/${host.code}/join`, {name: 'سارة', team: 'a'});
+  assert.equal(nameless.status, 400);
+  const first = await server.api(`/rooms/${host.code}/join`, {name: 'سارة', team: 'a', teamName: 'النسور'});
+  assert.equal(first.status, 200);
+  const second = await server.api(`/rooms/${host.code}/join`, {name: 'نورة', team: 'a', teamName: 'اسم آخر'});
+  assert.equal(second.status, 200);
+  const state = await view(host.code, host.token);
+  assert.deepEqual(state.teams.map((t: any) => t.name), ['النسور', 'الفريق البرتقالي']);
+});

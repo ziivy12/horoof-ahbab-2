@@ -4,8 +4,6 @@ const phone = {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: tr
 async function createOnlineRoom(page: Page) {
   await page.goto('/');
   await page.getByRole('button', {name: /بدء مسابقة/}).click();
-  await page.locator('.team-name-input').nth(0).fill('النسور');
-  await page.locator('.team-name-input').nth(1).fill('الصقور');
   await page.getByRole('button', {name: 'إنشاء المسابقة'}).click();
   const code = (await page.locator('.room-code b').textContent())!.trim();
   expect(code).toMatch(/^[0-9]{6}$/);
@@ -16,6 +14,9 @@ async function joinAs(browser: Browser, code: string, name: string, team: 0 | 1)
   await page.goto(`/?join=${code}`);
   await page.getByPlaceholder('ما اسمك؟').fill(name);
   await page.locator('.team-picker button').nth(team).click();
+  // The first member of each team names it.
+  const teamName = page.locator('.team-name-input');
+  if (await teamName.count()) await teamName.fill(team === 0 ? 'النسور' : 'الصقور');
   await page.getByRole('button', {name: 'أنا جاهز للتحدي'}).click();
   await expect(page.locator('.player-screen')).toBeVisible();
   return page;

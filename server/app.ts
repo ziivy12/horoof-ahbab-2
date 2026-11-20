@@ -102,7 +102,7 @@ export async function buildApp(options: AppOptions) {
   });
   app.post<{Params: {code: string}; Body: any}>('/api/rooms/:code/join', limit(120), async request => {
     const room = await roomOf(request.params.code);
-    const joined = await rooms.join(room, (request.body as any)?.name, (request.body as any)?.team);
+    const joined = await rooms.join(room, (request.body as any)?.name, (request.body as any)?.team, (request.body as any)?.teamName);
     return responseFor(room, 'player', joined);
   });
   app.post<{Params: {code: string}; Body: any}>('/api/rooms/:code/join-host', limit(10), async request => {

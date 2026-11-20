@@ -1,6 +1,6 @@
 import {randomInt, randomUUID} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
-import {applyCommand, cleanConfig, createGame, expireDeadline, playableQuestions, publicState, type Actor, type Command, type Config, type GameState, type TeamId} from '../src/shared/engine';
+import {DEFAULT_CONFIG, applyCommand, cleanConfig, createGame, expireDeadline, playableQuestions, publicState, type Actor, type Command, type Config, type GameState, type TeamId} from '../src/shared/engine';
 import type {Bank} from './bank';
 import type {Db} from './db';
 import {observe} from './metrics';
@@ -116,17 +116,33 @@ export class RoomManager {
     return room.sessions.get(hashToken(token)) ?? null;
   }
 
-  async join(room: Room, rawName: unknown, team: unknown) {
+  /** True while a team still carries its colour-based placeholder name. */
+  teamUnnamed(room: Room, team: TeamId): boolean {
+    const index = team === 'a' ? 0 : 1;
+    return room.state.config.teamNames[index] === DEFAULT_CONFIG.teamNames[index];
+  }
+  async join(room: Room, rawName: unknown, team: unknown, rawTeamName?: unknown) {
     if (room.local) throw new HttpError(409, 'هذه مسابقة محلية يديرها المضيف من جهاز واحد');
     const name = cleanName(rawName, 32);
     if (!name) throw new HttpError(400, 'اكتب اسمك أولًا');
     if (team !== 'a' && team !== 'b') throw new HttpError(400, 'اختر فريقك أولًا');
+    // The first participant of each team names it; later members join the named team.
+    const teamName = cleanName(rawTeamName, 30);
+    if (this.teamUnnamed(room, team) && !teamName) throw new HttpError(400, 'اكتب اسم فريقك أولًا');
     if (room.participants.size >= MAX_PARTICIPANTS) throw new HttpError(409, 'اكتمل عدد المشاركين في هذه المسابقة');
     const id = `p-${randomUUID()}`, token = newToken(), tokenHash = hashToken(token);
     await this.db.query('insert into room_participants (id, room_code, name, team) values ($1,$2,$3,$4)', [id, room.code, name, team]);
     await this.db.query(`insert into room_sessions (token_hash, room_code, role, participant_id) values ($1,$2,'player',$3)`, [tokenHash, room.code, id]);
     room.participants.set(id, {id, name, team, connections: 0});
     room.sessions.set(tokenHash, {role: 'player', participantId: id});
+    if (teamName && this.teamUnnamed(room, team)) {
+      const names = [...room.state.config.teamNames] as [string, string];
+      names[team === 'a' ? 0 : 1] = teamName;
+      try {
+        const next = applyCommand(room.state, {id: `team-name:${id}`, type: 'updateSettings', payload: {settings: {teamNames: names}}}, {role: 'host'}, this.playable(), Date.now(), this.picker);
+        if (next !== room.state) {this.commit(room, next); return {token, participantId: id, team};}
+      } catch {/* the name is optional once the participant is in; the host can still set it */}
+    }
     this.touch(room);
     return {token, participantId: id, team};
   }

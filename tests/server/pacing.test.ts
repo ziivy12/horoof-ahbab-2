@@ -42,7 +42,8 @@ test('a new game shows unseen questions before repeating any', async () => {
   const first = await createRoom(server);
   const opened = await openQuestion(server, first);
   const letter = opened.current.question.letter, firstId = opened.current.question.id;
-  const second = await createRoom(server);
+  // A 6×6 board holds all 28 letters, so the first room's letter is always on it.
+  const second = await createRoom(server, {size: 6});
   await act(server, second, 'start');
   const view = (await server.api(`/rooms/${second.code}`, undefined, {Authorization: `Bearer ${second.token}`})).data;
   const cell = view.cells.find((c: any) => c.letter === letter);

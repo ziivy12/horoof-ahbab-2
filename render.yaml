@@ -6,7 +6,7 @@ services:
     name: horoof-preview
     runtime: docker
     region: singapore
-    plan: free
+    plan: starter
     healthCheckPath: /api/health
     autoDeployTrigger: checksPass
     envVars:

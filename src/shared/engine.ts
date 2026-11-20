@@ -16,7 +16,14 @@ export interface Config {
  showQuestion: boolean; questionRule: 'answer' | 'question'; category: string; difficulty: string; sound: boolean; music: boolean;
 }
 export interface Cell {id: string; row: number; col: number; letter: string; owner: TeamId | null}
-export interface Team {id: TeamId; name: string; color: string; roundWins: number; correctAnswers: number}
+/** roundWins counts boards won in the current set; setWins counts sets. */
+export interface Team {id: TeamId; name: string; color: string; roundWins: number; setWins: number; correctAnswers: number}
+/** Boards a team must win to take a set, and sets it must win to take the match. */
+export const BOARDS_PER_SET = 2;
+export const SETS_TO_WIN = 2;
+export const TEAM_COLORS: [string,string] = ['#45b86b','#ff8d47'];
+/** Optional server-side narrowing of the fresh questions for a cell. Must return a non-empty subset. */
+export type QuestionPicker = (candidates: Question[], context: {state: GameState; cell: Cell}) => Question[];
 export interface BuzzerWinner {participantId: string; name: string; team: TeamId; acceptedAt: number}
 export interface ActiveQuestion {
  id: string; attemptId: string; cellId: string; question: Question; winner: BuzzerWinner | null;
@@ -28,9 +35,9 @@ export interface CategoryHelpRequest {team:TeamId; requestId:string; questionId:
 export interface CategoryHelpState {round: number; used: Record<TeamId,boolean>; pending: CategoryHelpRequest|null}
 export interface QuestionResult {questionId:string;cellId:string;question:Question;team:TeamId;answeredAt:number}
 // Help credits and question history are excluded: undo cannot refund a help or unsee a question.
-interface UndoSnapshot {preSelectedCellId: string|null; preQuestionCategories: string[]; status: Phase; cells: Cell[]; teams: [Team,Team]; current: ActiveQuestion|null; lastResult:QuestionResult|null; chooser: TeamId|null; winningPath: string[]; roundWinner: TeamId|null; matchWinner: TeamId|null}
+interface UndoSnapshot {preSelectedCellId: string|null; preQuestionCategories: string[]; status: Phase; cells: Cell[]; teams: [Team,Team]; current: ActiveQuestion|null; lastResult:QuestionResult|null; chooser: TeamId|null; winningPath: string[]; roundWinner: TeamId|null; setWinner?: TeamId|null; matchWinner: TeamId|null}
 export interface GameState extends UndoSnapshot {
- config: Config; round: number; version: number; paused: boolean; pauseRemaining: number|null;
+ config: Config; round: number; set?: number; version: number; paused: boolean; pauseRemaining: number|null;
  categoryHelp: CategoryHelpState; preSelectedCellId: string|null; preQuestionCategories: string[]; usedQuestionIds:string[]; usedQuestionFingerprints:string[];
  processedCommandIds: string[]; undoSnapshot: UndoSnapshot|null; createdAt: number; updatedAt: number;
  /** Categories of the latest questions, newest last. Excluded from undo, like question history. */
@@ -39,8 +46,8 @@ export interface GameState extends UndoSnapshot {
 export interface Actor {role: Role; participantId?: string; name?: string; team?: TeamId}
 export interface Command {id: string; type: string; payload?: Record<string,any>}
 export const DEFAULT_CONFIG: Config = {
- competitionName:'جمعتنا أحلى',hostName:'محمد',teamNames:['الفريق الأخضر','الفريق البرتقالي'],colors:['#55ca90','#ff994d'],
- size:5,targetWins:2,timerSeconds:30,automaticVictory:true,firstChoice:'host',transferBehavior:'opponent',mode:'standard',showQuestion:true,
+ competitionName:'جمعتنا أحلى',hostName:'محمد',teamNames:['الفريق الأخضر','الفريق البرتقالي'],colors:TEAM_COLORS,
+ size:5,targetWins:SETS_TO_WIN,timerSeconds:30,automaticVictory:true,firstChoice:'host',transferBehavior:'opponent',mode:'standard',showQuestion:true,
  questionRule:'answer',category:'all',difficulty:'all',sound:true,music:false,
 };
 export function normalizeArabic(value: string): string {
@@ -61,7 +68,8 @@ export function validateQuestion(q: Partial<Question>, rule:'answer'|'question'=
 export function cleanConfig(input: Partial<Config>={}): Config {
  const c={...DEFAULT_CONFIG,...input};
  c.size=([4,5,6].includes(Number(c.size))?Number(c.size):5) as 4|5|6;
- c.targetWins=([1,2,3].includes(Number(c.targetWins))?Number(c.targetWins):2) as 1|2|3;
+ // The match format is fixed: two boards win a set, two sets win the match.
+ c.targetWins=SETS_TO_WIN;
  const timer=Number(c.timerSeconds);
  c.timerSeconds=Number.isFinite(timer)?Math.max(0,Math.min(180,timer)):DEFAULT_CONFIG.timerSeconds;
  const name=(value:unknown,fallback:string,limit:number)=>String(value??'').replace(/[\u0000-\u001f]/g,'').trim().slice(0,limit)||fallback;
@@ -72,7 +80,8 @@ export function cleanConfig(input: Partial<Config>={}): Config {
  c.category='all';c.difficulty='all';
  for(const key of ['automaticVictory','showQuestion','sound','music'] as const)c[key]=typeof c[key]==='boolean'?c[key]:DEFAULT_CONFIG[key];
  c.teamNames=[name(c.teamNames?.[0],DEFAULT_CONFIG.teamNames[0],40),name(c.teamNames?.[1],DEFAULT_CONFIG.teamNames[1],40)];
- c.colors=[c.colors?.[0],c.colors?.[1]].map((v,i)=>/^#[0-9a-f]{6}$/i.test(v??'')?v:DEFAULT_CONFIG.colors[i]) as [string,string];
+ // Team colors are fixed: the first team is always green, the second always orange.
+ c.colors=[...TEAM_COLORS];
  return c;
 }
 export function playableQuestions(questions:Question[], config:Config):Question[] {
@@ -95,6 +104,9 @@ function initializeState(s:GameState,questions:Question[]=[]):void {
  s.preSelectedCellId??=null;
  s.preQuestionCategories??=[];
  s.lastResult??=null;
+ s.set??=1;s.setWinner??=null;
+ s.config.colors=[...TEAM_COLORS];s.config.targetWins=SETS_TO_WIN;
+ s.teams.forEach((team,i)=>{team.setWins??=0;team.color=TEAM_COLORS[i];});
  if(!s.categoryHelp)s.categoryHelp=freshCategoryHelp(s.round);
  else {
   s.categoryHelp.round=s.round;
@@ -134,7 +146,7 @@ function makeBoard(size:number,round:number,pool:Question[]):Cell[] {
 export function createGame(input:Partial<Config>={},questions:Question[]=[],now=Date.now()):GameState {
  const config=cleanConfig(input);
  assert(!questions.length||playableQuestions(questions,config).length,'لا توجد أسئلة منشورة صالحة لبدء المسابقة');
- return {config,round:1,version:0,status:'waiting',cells:makeBoard(config.size,1,playableQuestions(questions,config)),teams:[{id:'a',name:config.teamNames[0],color:config.colors[0],roundWins:0,correctAnswers:0},{id:'b',name:config.teamNames[1],color:config.colors[1],roundWins:0,correctAnswers:0}],current:null,lastResult:null,chooser:null,winningPath:[],roundWinner:null,matchWinner:null,usedQuestionIds:[],usedQuestionFingerprints:[],paused:false,pauseRemaining:null,categoryHelp:freshCategoryHelp(1),preSelectedCellId:null,preQuestionCategories:[],processedCommandIds:[],undoSnapshot:null,createdAt:now,updatedAt:now};
+ return {config,round:1,version:0,status:'waiting',cells:makeBoard(config.size,1,playableQuestions(questions,config)),teams:[{id:'a',name:config.teamNames[0],color:config.colors[0],roundWins:0,setWins:0,correctAnswers:0},{id:'b',name:config.teamNames[1],color:config.colors[1],roundWins:0,setWins:0,correctAnswers:0}],current:null,lastResult:null,chooser:null,winningPath:[],roundWinner:null,setWinner:null,matchWinner:null,set:1,usedQuestionIds:[],usedQuestionFingerprints:[],paused:false,pauseRemaining:null,categoryHelp:freshCategoryHelp(1),preSelectedCellId:null,preQuestionCategories:[],processedCommandIds:[],undoSnapshot:null,createdAt:now,updatedAt:now};
 }
 /** Odd-r offset coordinates: pointy-top cells, odd rows shifted right by half a cell. */
 export function neighbors(row:number,col:number,size:number):{row:number;col:number}[] {
@@ -152,19 +164,21 @@ export function winningPath(cells:Cell[],size:number,team:TeamId):string[] {
  }
  return [];
 }
-function snapshot(s:GameState):UndoSnapshot {return structuredClone({preSelectedCellId:s.preSelectedCellId,preQuestionCategories:s.preQuestionCategories,status:s.status,cells:s.cells,teams:s.teams,current:s.current,lastResult:s.lastResult,chooser:s.chooser,winningPath:s.winningPath,roundWinner:s.roundWinner,matchWinner:s.matchWinner});}
+function snapshot(s:GameState):UndoSnapshot {return structuredClone({preSelectedCellId:s.preSelectedCellId,preQuestionCategories:s.preQuestionCategories,status:s.status,cells:s.cells,teams:s.teams,current:s.current,lastResult:s.lastResult,chooser:s.chooser,winningPath:s.winningPath,roundWinner:s.roundWinner,setWinner:s.setWinner??null,matchWinner:s.matchWinner});}
 function assert(ok:unknown,message:string):asserts ok {if(!ok)throw new Error(message);}
-function pickQuestion(s:GameState,cell:Cell,questions:Question[],commandId:string,category?:string,excludeQuestionId?:string):void {
+function pickQuestion(s:GameState,cell:Cell,questions:Question[],commandId:string,category?:string,excludeQuestionId?:string,picker?:QuestionPicker):void {
  const pool=playableQuestions(questions,s.config).filter(q=>normalizeArabic(q.letter)===normalizeArabic(cell.letter)&&(category===undefined||q.category===category)&&q.id!==excludeQuestionId);
  assert(pool.length,category===undefined?'لا توجد أسئلة منشورة لهذا الحرف. اختر حرفًا آخر.':'لا يوجد سؤال بديل منشور لهذا الحرف في الفئة المختارة');
  const available=unseenQuestions(s,pool);
  assert(available.length,category===undefined?'انتهت الأسئلة الجديدة لهذا الحرف في هذه المسابقة. اختر حرفًا آخر.':'انتهت الأسئلة الجديدة لهذا الحرف في الفئة المختارة. اختر فئة أخرى.');
  // Vary categories: skip the last few when the letter allows it, and always try to
  // avoid the one just shown, so a replaced question comes from a different category.
+ const narrowed=picker?.(available,{state:s,cell});
+ const fresh=narrowed?.length?narrowed:available;
  const recent=s.recentCategories??[];
- const notRecent=available.filter(question=>!recent.includes(question.category));
- const notLast=available.filter(question=>question.category!==recent[recent.length-1]);
- const choices=category!==undefined?available:notRecent.length?notRecent:notLast.length?notLast:available;
+ const notRecent=fresh.filter(question=>!recent.includes(question.category));
+ const notLast=fresh.filter(question=>question.category!==recent[recent.length-1]);
+ const choices=category!==undefined?fresh:notRecent.length?notRecent:notLast.length?notLast:fresh;
  const q=structuredClone(choices[Math.floor(Math.random()*choices.length)]);
  s.recentCategories=[...recent,q.category].slice(-RECENT_CATEGORY_MEMORY);
  s.usedQuestionIds.push(q.id);const fingerprint=questionFingerprint(q);if(fingerprint)s.usedQuestionFingerprints.push(fingerprint);
@@ -176,10 +190,12 @@ function pickQuestion(s:GameState,cell:Cell,questions:Question[],commandId:strin
  s.status='buzzing';
 }
 function finishRound(s:GameState,team:TeamId,path:string[]=[]):void {
- assert(s.status!=='roundComplete'&&s.status!=='matchComplete','انتهت الجولة بالفعل');
- s.roundWinner=team;s.winningPath=path;s.teams.find(t=>t.id===team)!.roundWins++;
+ assert(s.status!=='roundComplete'&&s.status!=='matchComplete','انتهت اللعبة بالفعل');
+ const winner=s.teams.find(t=>t.id===team)!;
+ s.roundWinner=team;s.winningPath=path;winner.roundWins++;s.setWinner=null;
  if(s.current)s.current.deadline=null;
- if(s.teams.find(t=>t.id===team)!.roundWins>=s.config.targetWins){s.matchWinner=team;s.status='matchComplete';}else{s.status='roundComplete';}
+ if(winner.roundWins>=BOARDS_PER_SET){winner.setWins++;s.setWinner=team;}
+ if(winner.setWins>=SETS_TO_WIN){s.matchWinner=team;s.status='matchComplete';}else{s.status='roundComplete';}
 }
 function grantOpponent(s:GameState,now:number,attemptId:string):void {
  const q=s.current!;
@@ -198,13 +214,14 @@ function failAnswer(s:GameState,now:number,team:TeamId=s.current!.winner!.team):
  if(q.failedTeams.length===1)grantOpponent(s,now,`${q.id}:${s.version+1}:transfer`);
  else {q.answerRevealed=true;s.status='resolved';q.attemptId=`${q.id}:${s.version+1}:resolved`;}
 }
-export function applyCommand(state:GameState,command:Command,actor:Actor,questions:Question[]=[],now=Date.now()):GameState {
+export function applyCommand(state:GameState,command:Command,actor:Actor,questions:Question[]=[],now=Date.now(),picker?:QuestionPicker):GameState {
  assert(typeof command.id==='string'&&command.id.trim()&&command.id.length<=200,'معرّف العملية مطلوب');
  assert(actor.role==='host'||actor.role==='participant','هذه العملية للمضيف أو المشارك فقط');
  if(state.processedCommandIds.includes(command.id)) return state;
  if(command.type==='buzz')assert(state.current&&command.payload?.questionId===state.current.id&&command.payload?.attemptId===state.current.attemptId,'طلب جرس قديم: انتهى السؤال أو تغيرت فرصة الإجابة');
  const p=command.payload??{}; const type=command.type;
- assert(actor.role==='host'||['buzz','select','requestCategoryHelp','useHint'].includes(type),'هذه العملية للمضيف فقط');
+ // Only the host picks letters; the board is not shown on participants' phones.
+ assert(actor.role==='host'||['buzz','requestCategoryHelp','useHint'].includes(type),'هذه العملية للمضيف فقط');
  assert(!state.paused||['resume','undo'].includes(type),'المسابقة متوقفة مؤقتًا');
  const s=structuredClone(state);
  initializeState(s,questions);
@@ -231,17 +248,16 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
   assert(s.status==='waiting','بدأت الجولة بالفعل');s.status='selecting';s.chooser=s.config.firstChoice==='random'?(Math.random()<.5?'a':'b'):null;break;
  case 'select': {
   assert(s.status==='selecting','انتظر انتهاء السؤال الحالي');
-  if(actor.role!=='host')assert(s.chooser&&actor.team===s.chooser,'اختيار الحرف للفريق صاحب الدور');
   const cell=s.cells.find(c=>c.id===p.cellId);assert(cell&&!cell.owner,'اختر خلية غير مملوكة');
   const candidates=unseenQuestions(s,playableQuestions(questions,s.config)).filter(question=>normalizeArabic(question.letter)===normalizeArabic(cell.letter));
   assert(candidates.length,'انتهت الأسئلة الجديدة لهذا الحرف في هذه المسابقة. اختر حرفًا آخر.');
   // Choosing a letter shows the question and opens the buzzers in one transition.
-  pickQuestion(s,cell,questions,command.id);break;}
+  pickQuestion(s,cell,questions,command.id,undefined,undefined,picker);break;}
  case 'beginQuestion':{
   assert(s.status==='preQuestion'&&!s.categoryHelp.pending,'اختر الحرف أولًا وأكمل طلب المساعدة قبل ظهور السؤال');
   const cell=s.cells.find(c=>c.id===s.preSelectedCellId);
   assert(cell&&!cell.owner,'الخلية غير متاحة');
-  pickQuestion(s,cell,questions,command.id);break;}
+  pickQuestion(s,cell,questions,command.id,undefined,undefined,picker);break;}
  case 'requestCategoryHelp':{
   const cell=preHelpCell();
   const team=actor.role==='host'?p.team:actor.team;
@@ -256,12 +272,16 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
   s.categoryHelp.pending={team,requestId:command.id,questionId:s.current?.id??'',attemptId:s.current?.attemptId??'',wasBuzzing:s.status==='buzzing',cellId:cell.id};
   break;}
  case 'useHint':{
-  preHelpCell();
-  assert(s.current,'التلميح متاح بعد ظهور السؤال');
+  // Opens once a team has pressed the buzzer (or received the turn), for that team only.
+  // Once per team on each board.
+  assert(s.current,'التلميح متاح بعد اختيار الحرف وظهور السؤال');
+  assert(p.round===s.round&&p.cellId===s.current.cellId,'طلب التلميح قديم أو لا يخص السؤال الحالي');
   const team=actor.role==='host'?p.team:actor.team;
   assert(team==='a'||team==='b','حدّد الفريق الذي يطلب التلميح');
   if(actor.role==='participant')assert(actor.participantId&&(p.team===undefined||p.team===actor.team),'يمكنك طلب التلميح لفريقك فقط');
-  assert(!s.categoryHelp.used[team as TeamId],'استخدم هذا الفريق تلميحه في هذه الجولة');
+  const holder=s.current.winner;
+  assert(['answering','opponent'].includes(s.status)&&holder?.team===team,'التلميح متاح بعد ضغط الجرس للفريق صاحب الدور');
+  assert(!s.categoryHelp.used[team as TeamId],'استخدم هذا الفريق تلميحه في هذه اللعبة');
   assert(!s.current.hint,'ظهر التلميح بالفعل لهذا السؤال');
   s.current.hint=answerHint(s.current.question.answer);
   s.categoryHelp.used[team as TeamId]=true;break;}
@@ -270,7 +290,7 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
   assert(!s.categoryHelp.used[pending.team],'استخدم هذا الفريق مساعدة اختيار الفئة في هذه الجولة');
   const categories=helpCategoriesForCell(s,cell.letter,questions);
   assert(typeof p.category==='string'&&categories.includes(p.category),'اختر فئة متاحة تحتوي على سؤال جديد لهذا الحرف لم يظهر في هذه المسابقة');
-  pickQuestion(s,cell,questions,command.id,p.category);
+  pickQuestion(s,cell,questions,command.id,p.category,undefined,picker);
   // Credit is consumed only after a valid replacement has been selected.
   s.categoryHelp.used[pending.team]=true;s.categoryHelp.pending=null;break;}
  case 'cancelCategoryHelp':{
@@ -300,7 +320,7 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
  case 'incorrect': {
   const q=active();assert(q.winner&&['answering','opponent'].includes(s.status),'لا يوجد فريق يجيب الآن');s.undoSnapshot=snapshot(s);failAnswer(s,now);break;}
  case 'replace':{
-  const q=active();assert(!['roundComplete','matchComplete'].includes(s.status),'انتهت الجولة');const cell=s.cells.find(c=>c.id===q.cellId)!;assert(!cell.owner,'الخلية مملوكة');pickQuestion(s,cell,questions,command.id);break;}
+  const q=active();assert(!['roundComplete','matchComplete'].includes(s.status),'انتهت الجولة');const cell=s.cells.find(c=>c.id===q.cellId)!;assert(!cell.owner,'الخلية مملوكة');pickQuestion(s,cell,questions,command.id,undefined,undefined,picker);break;}
  case 'reveal':{
   const q=active();assert(s.status==='resolved','يمكن كشف الإجابة بعد انتهاء فرص الفريقين فقط');q.answerRevealed=true;break;}
  case 'cancel':
@@ -311,11 +331,14 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
  case 'pause':assert(!s.paused,'متوقفة بالفعل');s.paused=true;s.pauseRemaining=s.current?.deadline?Math.max(0,s.current.deadline-now):null;if(s.current)s.current.deadline=null;break;
  case 'resume':assert(s.paused,'المسابقة مستمرة');s.paused=false;if(s.current&&s.pauseRemaining!==null)s.current.deadline=now+s.pauseRemaining;s.pauseRemaining=null;break;
  case 'nextRound':
-  assert(s.status==='roundComplete','لا توجد جولة تالية؛ ابدأ مسابقة جديدة بعد النتيجة النهائية');s.round++;s.categoryHelp=freshCategoryHelp(s.round);s.cells=makeBoard(s.config.size,s.round,playableQuestions(questions,s.config));s.status='selecting';s.current=null;s.preSelectedCellId=null;s.preQuestionCategories=[];s.lastResult=null;s.winningPath=[];s.roundWinner=null;s.chooser=s.config.firstChoice==='random'?(Math.random()<.5?'a':'b'):null;s.undoSnapshot=null;break;
+  assert(s.status==='roundComplete','لا توجد لعبة تالية؛ ابدأ مسابقة جديدة بعد النتيجة النهائية');
+  // A finished set starts the next one from zero boards.
+  if(s.setWinner){s.teams.forEach(team=>{team.roundWins=0;});s.set=(s.set??1)+1;s.setWinner=null;}
+  s.round++;s.categoryHelp=freshCategoryHelp(s.round);s.cells=makeBoard(s.config.size,s.round,playableQuestions(questions,s.config));s.status='selecting';s.current=null;s.preSelectedCellId=null;s.preQuestionCategories=[];s.lastResult=null;s.winningPath=[];s.roundWinner=null;s.chooser=s.config.firstChoice==='random'?(Math.random()<.5?'a':'b'):null;s.undoSnapshot=null;break;
  case 'declare':
   assert(!s.config.automaticVictory,'عطّل الفوز التلقائي للإعلان اليدوي');assert(['a','b'].includes(p.team),'اختر فريقًا');assert(!['waiting','roundComplete','matchComplete'].includes(s.status),'لا يمكن إعلان الفوز الآن');s.undoSnapshot=snapshot(s);finishRound(s,p.team,winningPath(s.cells,s.config.size,p.team));break;
  case 'undo':
-  assert(s.undoSnapshot,'لا توجد عملية قابلة للتراجع');{const old=s.undoSnapshot,usedQuestionIds=s.usedQuestionIds,usedQuestionFingerprints=s.usedQuestionFingerprints;Object.assign(s,old);s.usedQuestionIds=usedQuestionIds;s.usedQuestionFingerprints=usedQuestionFingerprints;s.lastResult=old.lastResult??null;s.teams.forEach((team,i)=>{team.color=s.config.colors[i];team.name=s.config.teamNames[i];});s.undoSnapshot=null;s.paused=false;s.pauseRemaining=null;if(s.current){s.current.attemptId=`${s.current.id}:undo:${command.id}`;if(s.current.deadline)s.current.deadline=s.config.timerSeconds?now+s.config.timerSeconds*1000:null;}}break;
+  assert(s.undoSnapshot,'لا توجد عملية قابلة للتراجع');{const old=s.undoSnapshot,usedQuestionIds=s.usedQuestionIds,usedQuestionFingerprints=s.usedQuestionFingerprints;Object.assign(s,old);s.usedQuestionIds=usedQuestionIds;s.usedQuestionFingerprints=usedQuestionFingerprints;s.lastResult=old.lastResult??null;s.setWinner=old.setWinner??null;s.teams.forEach((team,i)=>{team.setWins??=0;team.color=s.config.colors[i];team.name=s.config.teamNames[i];});s.undoSnapshot=null;s.paused=false;s.pauseRemaining=null;if(s.current){s.current.attemptId=`${s.current.id}:undo:${command.id}`;if(s.current.deadline)s.current.deadline=s.config.timerSeconds?now+s.config.timerSeconds*1000:null;}}break;
  case 'updateSettings':{
   const settings=p.settings??p;assert(settings.size===undefined||settings.size===s.config.size||s.status==='waiting','حجم اللوحة يتغير قبل بدء الجولة فقط');
   const updated=cleanConfig({...s.config,...settings});
@@ -342,16 +365,18 @@ export function publicState(state:GameState,role:Role):any {
  const s:any=structuredClone(state);initializeState(s);delete s.undoSnapshot;delete s.processedCommandIds;delete s.recentCategories;
  if(s.lastResult){
   const result=s.lastResult,q=result.question,text=role==='host'||(role==='display'&&s.config.showQuestion)?(q.text??q.question):'';
-  s.lastResult={questionId:result.questionId,cellId:result.cellId,team:result.team,answeredAt:result.answeredAt,question:{id:q.id,letter:q.letter,text,question:text,category:q.category,difficulty:q.difficulty,answer:q.answer,variants:q.variants}};
+  s.lastResult={questionId:result.questionId,cellId:result.cellId,team:result.team,answeredAt:result.answeredAt,question:{id:q.id,letter:q.letter,text,question:text,category:q.category,answer:q.answer,variants:q.variants}};
  }
  if(role!=='host'){
   delete s.usedQuestionIds;delete s.usedQuestionFingerprints;
   if(s.current){
    const q=s.current.question;
    const questionText=role==='display'&&s.config.showQuestion?(q.text??q.question):'';
-   s.current.question={id:q.id,letter:q.letter,text:questionText,question:questionText,category:q.category,difficulty:q.difficulty,...(s.current.answerRevealed?{answer:q.answer,variants:q.variants}: {})};
+   s.current.question={id:q.id,letter:q.letter,text:questionText,question:questionText,category:q.category,...(s.current.answerRevealed?{answer:q.answer,variants:q.variants}: {})};
   }
  }
+ // Difficulty never leaves the server, not even to the host.
+ if(s.current?.question)delete s.current.question.difficulty;
  if(s.config.mode==='hidden'&&role!=='host')s.cells=s.cells.map((c:Cell)=>({...c,letter:c.id===s.current?.cellId||c.id===s.preSelectedCellId||c.owner?c.letter:''}));
  return s;
 }

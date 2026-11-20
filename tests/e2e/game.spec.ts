@@ -4,6 +4,8 @@ const phone = {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: tr
 async function createOnlineRoom(page: Page) {
   await page.goto('/');
   await page.getByRole('button', {name: /بدء مسابقة/}).click();
+  await page.locator('.team-name-input').nth(0).fill('النسور');
+  await page.locator('.team-name-input').nth(1).fill('الصقور');
   await page.getByRole('button', {name: 'إنشاء المسابقة'}).click();
   const code = (await page.locator('.room-code b').textContent())!.trim();
   expect(code).toMatch(/^[0-9]{6}$/);
@@ -31,7 +33,10 @@ test('host, two teams and public screen play a full exchange', async ({page: hos
   await host.getByRole('button', {name: /ابدأ الجولة/}).click();
   await chooseLetter(host);
   await expect(host.getByRole('button', {name: /عرض السؤال وفتح الأجراس/})).toHaveCount(0);
-  await expect(playerA.locator('.player-category-help')).toBeVisible();
+  // The hint opens only after a buzz, for the team holding the turn.
+  await expect(playerA.locator('.player-hint-btn')).toBeDisabled();
+  await expect(playerA.locator('.hex-board')).toHaveCount(0);
+  await expect(host.locator('.board-caption')).toContainText('النسور');
   const question = (await host.locator('.public-question h2').textContent())!;
   await expect(display.locator('.public-question h2')).toHaveText(question);
   await expect(playerA.locator('.buzzer.ready')).toBeVisible();
@@ -67,21 +72,50 @@ test('a correct answer colours the cell and the winning team chooses next', asyn
   await playerA.locator('.buzzer').click();
   await host.getByRole('button', {name: 'صحيحة'}).click();
   await expect(host.locator('.correct-answer-result')).toBeVisible();
-  await expect(playerA.locator('.player-board')).toBeVisible();
-  await playerA.locator('.player-board .hex-cell:not(.disabled)').first().click();
+  // Participants never get the board; the host picks the next letter for them.
+  await expect(playerA.locator('.hex-board')).toHaveCount(0);
+  await expect(playerA.locator('.player-status')).toContainText('إجابة صحيحة');
+  await chooseLetter(host);
   await expect(host.locator('.public-question h2')).toBeVisible();
 });
 
-test('a player asks for a hint once per round and everyone sees it, without the answer', async ({page: host, browser}) => {
+test('a player asks for a hint once per board and everyone sees it, without the answer', async ({page: host, browser}) => {
   const code = await createOnlineRoom(host);
   const playerA = await joinAs(browser, code, 'سارة', 0);
   await host.getByRole('button', {name: /ابدأ الجولة/}).click();
   await chooseLetter(host);
-  await playerA.getByRole('button', {name: 'طلب تلميح'}).click();
+  await playerA.locator('.buzzer').click();
+  await expect(host.locator('.answering-box')).toContainText('سارة');
+  // Still open while the player's team holds the answer.
+  await playerA.locator('.player-hint-btn').click();
   await expect(host.locator('.answer-hint')).toContainText('_');
   await expect(playerA.locator('.answer-hint')).toContainText('_');
+  await expect(playerA.locator('.player-hint-btn')).toBeDisabled();
+  await expect(playerA.locator('.player-hint-btn')).toContainText('استخدمتوا التلميح');
+});
+
+test('the buzzer and the hint button never move on the participant screen', async ({page: host, browser}) => {
+  const code = await createOnlineRoom(host);
+  const playerA = await joinAs(browser, code, 'سارة', 0);
+  await joinAs(browser, code, 'خالد', 1);
+  const boxes = async () => JSON.stringify(await Promise.all(['.buzzer', '.player-hint-btn'].map(async selector => {
+    const box = (await playerA.locator(selector).boundingBox())!;
+    return [Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)];
+  })));
+  const waiting = await boxes();
+  await host.getByRole('button', {name: /ابدأ الجولة/}).click();
+  await chooseLetter(host);
   await expect(playerA.locator('.buzzer.ready')).toBeVisible();
-  await expect(playerA.getByRole('button', {name: 'استخدم فريقك التلميح'})).toBeDisabled();
+  expect(await boxes()).toBe(waiting);
+  await playerA.locator('.buzzer').click();
+  await expect(playerA.locator('.buzzer strong')).toHaveText('أنت الأسرع!');
+  expect(await boxes()).toBe(waiting);
+  await playerA.locator('.player-hint-btn').click();
+  await expect(playerA.locator('.answer-hint')).toBeVisible();
+  expect(await boxes()).toBe(waiting);
+  await host.getByRole('button', {name: 'صحيحة'}).click();
+  await expect(playerA.locator('.player-status')).toContainText('إجابة صحيحة');
+  expect(await boxes()).toBe(waiting);
 });
 
 test('a host rejoins with the key and refresh keeps every role in the room', async ({page: host, browser}) => {

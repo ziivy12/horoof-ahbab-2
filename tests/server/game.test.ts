@@ -143,7 +143,10 @@ test('correct answer awards the cell and the next choice to the winning team', a
   assert.equal(state.cells.find((c: any) => c.id === cell).owner, 'a');
   assert.equal((await view(host.code, a.token)).lastResult.question.answer, opened.current.question.answer);
   const free = state.cells.find((c: any) => !c.owner).id;
-  const chosen = await server.api(`/rooms/${host.code}/action`, {token: a.token, action: {id: commandId(), type: 'select', payload: {cellId: free}}});
+  // Only the host picks letters.
+  const refused = await server.api(`/rooms/${host.code}/action`, {token: a.token, action: {id: commandId(), type: 'select', payload: {cellId: free}}});
+  assert.equal(refused.status, 409);
+  const chosen = await act(server, host, 'select', {cellId: free});
   assert.equal(chosen.data.status, 'buzzing');
 });
 

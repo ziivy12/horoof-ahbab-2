@@ -46,14 +46,21 @@ test('deadline expiry follows transfer rule once and pause preserves remaining t
 });
 test('capture counts once and gives chooser rights to successful team',()=>{
  let s=answering();const id='award';const payload={questionId:s.current!.id,attemptId:s.current!.attemptId};s=applyCommand(s,{id,type:'correct',payload},host,bank,1000);assert.equal(s.teams[0].correctAnswers,1);assert.equal(s.cells.filter(c=>c.owner==='a').length,1);assert.equal(s.chooser,'a');assert.equal(applyCommand(s,{id,type:'correct',payload},host,bank),s);assert.throws(()=>cmd(s,'correct'));
- const cell=s.cells.find(c=>!c.owner)!;assert.throws(()=>cmd(s,'select',{cellId:cell.id},{role:'participant',team:'b',participantId:'b'}));s=cmd(s,'select',{cellId:cell.id},{role:'participant',team:'a',participantId:'a'});assert.equal(s.status,'buzzing');
+ const cell=s.cells.find(c=>!c.owner)!;assert.throws(()=>cmd(s,'select',{cellId:cell.id},{role:'participant',team:'a',participantId:'a'}),/للمضيف فقط/);s=cmd(s,'select',{cellId:cell.id});assert.equal(s.status,'buzzing');
 });
 test('winning capture awards one round point, ends once, undo restores all counters',()=>{
- let s=createGame({size:4,targetWins:1},bank);s=cmd(s,'start');ownedPath(s,[[0,0],[1,0],[2,0]],'a');const last=s.cells.find(c=>c.row===3&&c.col===0)!;s=cmd(s,'select',{cellId:last.id});s=buzz(s);s=cmd(s,'correct');assert.equal(s.status,'matchComplete');assert.equal(s.teams[0].roundWins,1);assert.equal(s.winningPath.length,4);assert.throws(()=>cmd(s,'correct'));assert.throws(()=>cmd(s,'select',{cellId:s.cells[1].id}));s=cmd(s,'undo');assert.equal(s.status,'answering');assert.equal(s.teams[0].roundWins,0);assert.equal(s.teams[0].correctAnswers,0);assert.equal(s.cells.find(c=>c.id===last.id)!.owner,null);
+ let s=createGame({size:4},bank);s=cmd(s,'start');ownedPath(s,[[0,0],[1,0],[2,0]],'a');const last=s.cells.find(c=>c.row===3&&c.col===0)!;s=cmd(s,'select',{cellId:last.id});s=buzz(s);s=cmd(s,'correct');assert.equal(s.status,'roundComplete');assert.equal(s.teams[0].roundWins,1);assert.equal(s.winningPath.length,4);assert.throws(()=>cmd(s,'correct'));assert.throws(()=>cmd(s,'select',{cellId:s.cells[1].id}));s=cmd(s,'undo');assert.equal(s.status,'answering');assert.equal(s.teams[0].roundWins,0);assert.equal(s.teams[0].correctAnswers,0);assert.equal(s.cells.find(c=>c.id===last.id)!.owner,null);
 });
-test('targets 1, 2, 3 mean wins required; manual and automatic share scoring',()=>{
- for(const targetWins of [1,2,3] as const){let s=cmd(createGame({targetWins,automaticVictory:false},bank),'start');for(let i=1;i<=targetWins;i++){s=cmd(s,'declare',{team:'a'});assert.equal(s.teams[0].roundWins,i);assert.equal(s.status,i===targetWins?'matchComplete':'roundComplete');if(i<targetWins)s=cmd(s,'nextRound');}}
- let s=cmd(createGame({targetWins:3,automaticVictory:false},bank),'start');for(const team of ['a','b','a']){s=cmd(s,'declare',{team});s=cmd(s,'nextRound');}assert.deepEqual(s.teams.map(t=>t.roundWins),[2,1]);assert.equal(s.status,'selecting');
+test('two boards win a set, two sets win the match, whatever target is requested',()=>{
+ let s=cmd(createGame({targetWins:3,automaticVictory:false},bank),'start');
+ assert.equal(s.config.targetWins,2);
+ s=cmd(s,'declare',{team:'a'});assert.equal(s.status,'roundComplete');assert.equal(s.teams[0].setWins,0);s=cmd(s,'nextRound');
+ s=cmd(s,'declare',{team:'b'});s=cmd(s,'nextRound');
+ s=cmd(s,'declare',{team:'a'});assert.deepEqual(s.teams.map(t=>[t.roundWins,t.setWins]),[[2,1],[1,0]]);assert.equal(s.setWinner,'a');assert.equal(s.status,'roundComplete');
+ s=cmd(s,'nextRound');assert.deepEqual(s.teams.map(t=>[t.roundWins,t.setWins]),[[0,1],[0,0]]);assert.equal(s.set,2);assert.equal(s.setWinner,null);
+ s=cmd(s,'declare',{team:'a'});s=cmd(s,'nextRound');s=cmd(s,'declare',{team:'a'});
+ assert.equal(s.status,'matchComplete');assert.equal(s.matchWinner,'a');assert.deepEqual(s.teams.map(t=>t.setWins),[2,0]);
+ s=cmd(s,'undo');assert.equal(s.teams[0].setWins,1);assert.equal(s.teams[0].roundWins,1);assert.equal(s.matchWinner,null);
 });
 test('roles cannot score, reveal, change settings or host controls',()=>{
  const s=answering();for(const type of ['correct','incorrect','reveal','open','pause','updateSettings','declare'])assert.throws(()=>cmd(s,type,{}, {role:'participant',participantId:'p',team:'a'}));assert.throws(()=>cmd(s,'select',{}, {role:'display'}));
@@ -62,8 +69,8 @@ test('question exhaustion does not repeat within relevant pool; active snapshots
  let s=selected();const ids=[s.current!.question.id];const text=s.current!.question.text;const changed=structuredClone(bank);changed.find(q=>q.id===s.current!.question.id)!.text='نص معدل';assert.equal(s.current!.question.text,text);
  for(let i=0;i<2;i++){s=cmd(s,'replace');ids.push(s.current!.question.id);}assert.equal(new Set(ids).size,3);const before=structuredClone(s);assert.throws(()=>cmd(s,'replace'),/الأسئلة الجديدة/);assert.deepEqual(s,before);const recovered=JSON.parse(JSON.stringify(s));assert.deepEqual(recovered.current,s.current);
 });
-test('color updates preserve team connection direction and claims',()=>{
- let s=answering();s=cmd(s,'correct');s=cmd(s,'updateSettings',{settings:{colors:['#123456','#abcdef']}});assert.equal(s.teams[0].color,'#123456');assert.equal(s.cells[0].owner,'a');assert.equal(s.teams[0].id,'a');
+test('team colors stay green and orange; names can change mid-game',()=>{
+ let s=answering();s=cmd(s,'correct');s=cmd(s,'updateSettings',{settings:{colors:['#123456','#abcdef'],teamNames:['النسور','الأسود']}});assert.deepEqual(s.teams.map(t=>t.color),['#45b86b','#ff8d47']);assert.deepEqual(s.teams.map(t=>t.name),['النسور','الأسود']);assert.equal(s.cells[0].owner,'a');
 });
 test('Arabic normalization preserves spelling while answer validation ignores the definite article',()=>{
  assert.equal(normalizeArabic('  أَسَــد  '),'اسد');assert.notEqual(normalizeArabic('على'),normalizeArabic('علي'));assert.notEqual(normalizeArabic('هبة'),normalizeArabic('هبه'));assert.equal(normalizeArabic('السمك'),'السمك');assert.equal(validateQuestion({...bank[0],letter:'س',answer:'السمك'}).length,0);assert.equal(validateQuestion({...bank[0],answer:'إبرة'}).length,0);

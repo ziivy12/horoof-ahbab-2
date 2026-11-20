@@ -152,12 +152,34 @@ test('a hint reveals only part of the answer, once per team per round',()=>{
  assert.equal(answerHint('البرق').includes('ق'),false);
  assert.ok(answerHint('المحيط الهادئ').includes('_'));
  let s=selected();
+ // Not before anyone has pressed the buzzer.
+ failsUnchanged(s,()=>act(s,'useHint',{},playerA));
+ s=act(s,'buzz',{},playerA);
  failsUnchanged(s,()=>act(s,'useHint',{team:'b'},playerA));
  s=act(s,'useHint',{},playerA);
- assert.ok(s.current!.hint);assert.equal(s.status,'buzzing');assert.equal(s.categoryHelp.used.a,true);
+ assert.ok(s.current!.hint);assert.equal(s.status,'answering');assert.equal(s.categoryHelp.used.a,true);
  assert.equal(publicState(s,'participant').current.hint,s.current!.hint);
  assert.equal(publicState(s,'participant').current.question.answer,undefined);
  failsUnchanged(s,()=>act(s,'useHint',{},playerB));
+});
+
+test('a team can use its hint when it holds the answer, and the credit renews with each board',()=>{
+ let s=selected({automaticVictory:false});
  s=act(s,'buzz',{},playerA);
+ s=act(s,'useHint',{},playerA);
+ assert.ok(s.current!.hint);assert.equal(s.status,'answering');
+ s=act(s,'incorrect');assert.equal(s.status,'opponent');
+ // The other team now holds the answer; the question already has its hint.
  failsUnchanged(s,()=>act(s,'useHint',{},playerB));
+ s=act(s,'replace');
+ s=act(s,'buzz',{},playerB);
+ failsUnchanged(s,()=>act(s,'useHint',{},playerA));
+ s=act(s,'useHint',{},playerB);assert.equal(s.categoryHelp.used.b,true);
+ s=act(s,'declare',{team:'a'});s=act(s,'nextRound');
+ assert.deepEqual(s.categoryHelp.used,{a:false,b:false});
+});
+
+test('question difficulty never reaches any client',()=>{
+ const s=selected();
+ for(const role of ['host','participant','display'] as const)assert.equal(publicState(s,role).current.question.difficulty,undefined);
 });

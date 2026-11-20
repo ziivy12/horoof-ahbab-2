@@ -17,12 +17,27 @@ const COLUMNS = 'id, letter, text, fingerprint, answer, variants, category, diff
 export class Bank {
   all: Question[] = [];
   playable: EngineQuestion[] = [];
+  /** Times each question has been shown, across all games. */
+  private usage = new Map<string, number>();
   constructor(private db: Db) {}
 
   async reload(): Promise<void> {
-    const {rows} = await this.db.query(`select ${COLUMNS} from questions order by created_at, id`);
+    const [{rows}, used] = await Promise.all([
+      this.db.query(`select ${COLUMNS} from questions order by created_at, id`),
+      this.db.query<{question_id: string; uses: number}>('select question_id, uses from question_usage')
+    ]);
     this.all = rows.map(rowToQuestion);
     this.playable = this.all.filter(q => q.status === 'published' && !validateQuestion(q).length) as EngineQuestion[];
+    this.usage = new Map(used.rows.map(row => [row.question_id, Number(row.uses)]));
+  }
+  uses = (id: string): number => this.usage.get(id) ?? 0;
+  /** Counted in memory at once; the database write follows without blocking the game. */
+  markUsed(id: string): void {
+    this.usage.set(id, this.uses(id) + 1);
+    void this.db.query(
+      `insert into question_usage (question_id, uses) values ($1, 1)
+       on conflict (question_id) do update set uses = question_usage.uses + 1, last_used_at = now()`, [id])
+      .catch(error => console.error(JSON.stringify({level: 'error', msg: 'question usage save failed', error: (error as Error).message})));
   }
   stats() {
     const {byLetter, ...rest} = questionStats(this.all);

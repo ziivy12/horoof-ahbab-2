@@ -15,6 +15,8 @@ const samples: Record<string, number[]> = {};
 const record = (name: string, value: number) => (samples[name] ??= []).push(value);
 const open = (auth: object) => new Promise<Socket>((resolve, reject) => {
   const socket = io(base, {auth, transports: ['websocket'], reconnection: false});
+  // Answer the server's round-trip probes like a real phone, so buzz compensation is included.
+  socket.on('rtt', (ack: unknown) => {if (typeof ack === 'function') ack();});
   socket.once('connect', () => resolve(socket)); socket.once('connect_error', reject);
 });
 const pushed = (socket: Socket, test: (state: any) => boolean) => new Promise<number>((resolve, reject) => {
@@ -38,7 +40,9 @@ for (let round = 0; round < rounds; round++) {
   const cell = state.cells.find((candidate: any) => !candidate.owner && !candidate.used);
   if (!cell) break;
   let started = performance.now(), arrived = pushed(display, s => s.status === 'buzzing');
-  const opening = pushed(socketA, s => s.status === 'buzzing');
+  // Alternate the buzzing team, as in a real game.
+  const buzzer = round % 2 ? socketB : socketA;
+  const opening = pushed(buzzer, s => s.status === 'buzzing');
   try {await send('select', {cellId: cell.id});}
   catch {cell.used = true; continue;} // This letter has no unseen question left in the match.
   record('select cell → question on screen', await arrived - started);
@@ -47,7 +51,7 @@ for (let round = 0; round < rounds; round++) {
   const {id: questionId, attemptId} = state.current;
   started = performance.now();
   const seenByHost = pushed(host, s => s.status === 'answering');
-  const ack = new Promise<any>(resolve => socketA.emit('buzz', {questionId, attemptId}, resolve));
+  const ack = new Promise<any>(resolve => buzzer.emit('buzz', {questionId, attemptId}, resolve));
   const accepted = await ack;
   if (!accepted.ok) throw new Error(`buzz rejected: ${accepted.error}`);
   record('player buzz → acknowledged', performance.now() - started);

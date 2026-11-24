@@ -47,12 +47,14 @@ test('host, two teams and public screen play a full exchange', async ({page: hos
   await playerA.locator('.buzzer').click();
   await expect(host.locator('.answering-box')).toContainText('النسور');
   await expect(display.locator('.buzzer-status')).toContainText('النسور');
+  await expect(display.locator('.buzzer-status')).toHaveCSS('background-color', 'rgb(69, 184, 107)');
   await expect(playerA.locator('.buzzer strong')).toHaveText('أنت الأسرع!');
 
   await host.getByRole('button', {name: 'خاطئة'}).click();
   await expect(playerB.locator('.buzzer strong')).toHaveText('دور فريقك الآن');
   await host.getByRole('button', {name: 'خاطئة'}).click();
   await expect(display.locator('.revealed-answer')).toContainText('الإجابة');
+  await expect(host.locator('.revealed-answer strong')).toBeVisible();
   await expect(host.locator('.failed-panel')).toBeVisible();
 });
 
@@ -96,28 +98,59 @@ test('a player asks for a hint once per board and everyone sees it, without the 
   await expect(playerA.locator('.player-hint-btn')).toContainText('استخدمتوا التلميح');
 });
 
-test('the buzzer and the hint button never move on the participant screen', async ({page: host, browser}) => {
+for (const size of [{width: 320, height: 568}, {width: 375, height: 667}, {width: 390, height: 844}]) test(`the participant screen never moves, frame by frame, at ${size.width}x${size.height}`, async ({page: host, browser}) => {
   const code = await createOnlineRoom(host);
-  const playerA = await joinAs(browser, code, 'سارة', 0);
-  await joinAs(browser, code, 'خالد', 1);
-  const boxes = async () => JSON.stringify(await Promise.all(['.buzzer', '.player-hint-btn'].map(async selector => {
-    const box = (await playerA.locator(selector).boundingBox())!;
-    return [Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)];
-  })));
-  const waiting = await boxes();
+  const player = await (await browser.newContext({...phone, viewport: size})).newPage();
+  await player.goto(`/?join=${code}`);
+  await player.locator('.team-picker button').first().click();
+  await player.locator('.team-name-input').fill('النسور الذهبية في الجمعة');
+  await player.getByRole('button', {name: 'أنا جاهز للتحدي'}).click();
+  await expect(player.locator('.buzzer')).toBeVisible();
+  await joinAs(browser, code, '', 1);
+  // Every animation frame from here on is compared, so a press that only dips for a moment fails too.
+  await player.evaluate(() => {
+    const seen = new Set<string>(); (window as any).__seen = seen;
+    const watch = () => {
+      seen.add(JSON.stringify(['.buzzer', '.buzzer>svg', '.buzzer strong', '.buzzer>span', '.player-hint-btn', '.player-status'].map(selector => {
+        const box = document.querySelector(selector)!.getBoundingClientRect();
+        return [box.x, box.y, box.width, box.height].map(value => Math.round(value * 10) / 10);
+      }).concat([[scrollY, document.querySelector('.player-screen')!.scrollTop]])));
+      requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  const press = async (selector: string) => {
+    const box = (await player.locator(selector).boundingBox())!;
+    await player.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await player.mouse.down(); await player.waitForTimeout(250); await player.mouse.up();
+  };
   await host.getByRole('button', {name: /ابدأ الجولة/}).click();
   await chooseLetter(host);
-  await expect(playerA.locator('.buzzer.ready')).toBeVisible();
-  await expect.poll(boxes).toBe(waiting); // polls past the press animation
-  await playerA.locator('.buzzer').click();
-  await expect(playerA.locator('.buzzer strong')).toHaveText('أنت الأسرع!');
-  await expect.poll(boxes).toBe(waiting); // polls past the press animation
-  await playerA.locator('.player-hint-btn').click();
-  await expect(playerA.locator('.answer-hint')).toBeVisible();
-  await expect.poll(boxes).toBe(waiting); // polls past the press animation
+  await expect(player.locator('.buzzer.ready')).toBeVisible();
+  await press('.buzzer');
+  await expect(player.locator('.buzzer strong')).toHaveText('أنت الأسرع!');
+  await press('.player-hint-btn');
+  await expect(player.locator('.answer-hint')).toBeVisible();
   await host.getByRole('button', {name: 'صحيحة'}).click();
-  await expect(playerA.locator('.player-status')).toContainText('إجابة صحيحة');
-  await expect.poll(boxes).toBe(waiting); // polls past the press animation
+  await expect(player.locator('.player-status')).toContainText('إجابة صحيحة');
+  await chooseLetter(host);
+  await expect(player.locator('.buzzer.ready')).toBeVisible();
+  await press('.buzzer');
+  await host.getByRole('button', {name: 'خاطئة'}).click();
+  await expect(player.locator('.buzzer strong')).toHaveText('الفرصة للفريق الآخر');
+  await host.getByRole('button', {name: 'خاطئة'}).click();
+  await expect(player.locator('.status-answer')).toBeVisible();
+  await host.getByRole('button', {name: 'استراحة'}).click();
+  await expect(player.locator('.buzzer strong')).toHaveText('استراحة قصيرة');
+  await player.context().setOffline(true);
+  await expect(player.locator('.network-warning')).toBeVisible();
+  await player.mouse.wheel(0, 400);
+  await player.waitForTimeout(400);
+  const seen: string[] = await player.evaluate(() => [...(window as any).__seen]);
+  expect(seen).toHaveLength(1);
+  // The hint button, the lowest element, is fully on screen.
+  const hint = (await player.locator('.player-hint-btn').boundingBox())!;
+  expect(hint.y + hint.height).toBeLessThanOrEqual(size.height);
 });
 
 test('a host rejoins with the key and refresh keeps every role in the room', async ({page: host, browser}) => {

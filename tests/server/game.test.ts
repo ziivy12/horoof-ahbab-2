@@ -334,3 +334,27 @@ test('the first participant of each team names it; later members join the named 
   const state = await view(host.code, host.token);
   assert.deepEqual(state.teams.map((t: any) => t.name), ['النسور', 'الفريق البرتقالي']);
 });
+
+test('both teams keep the name they typed: paused game, stale host settings, leftover host names', async () => {
+  const host = await createRoom(server, {teamNames: ['قديم', 'أقدم']});
+  assert.deepEqual(host.state.teams.map((t: any) => t.name), ['الفريق الأخضر', 'الفريق البرتقالي']);
+  await act(server, host, 'start');
+  await act(server, host, 'pause');
+  assert.equal((await server.api(`/rooms/${host.code}/join`, {team: 'a', teamName: 'النسور'})).status, 200);
+  assert.equal((await server.api(`/rooms/${host.code}/join`, {team: 'b', teamName: 'الصقور'})).status, 200);
+  await act(server, host, 'resume');
+  await act(server, host, 'updateSettings', {settings: {timerSeconds: 45, teamNames: ['النسور', 'الفريق البرتقالي']}});
+  const state = await view(host.code, host.token);
+  assert.equal(state.config.timerSeconds, 45);
+  assert.deepEqual(state.teams.map((t: any) => t.name), ['النسور', 'الصقور']);
+  await act(server, host, 'updateSettings', {settings: {teamNames: ['النسور', 'الأسود']}});
+  assert.equal((await view(host.code, host.token)).teams[1].name, 'الأسود');
+});
+
+test('joining needs no personal name; a buzz is announced by team', async () => {
+  const host = await createRoom(server);
+  const a = (await server.api(`/rooms/${host.code}/join`, {team: 'a', teamName: 'النسور'})).data;
+  const opened = await openQuestion(server, host);
+  const buzzed = await server.api(`/rooms/${host.code}/buzz`, {token: a.token, questionId: opened.current.id, attemptId: opened.current.attemptId});
+  assert.equal(buzzed.data.current.winner.name, 'النسور');
+});

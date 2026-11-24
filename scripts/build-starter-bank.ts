@@ -8,6 +8,7 @@ import {createHash} from 'node:crypto';
 import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {answerInitial, validateQuestion, type Question} from '../src/shared/questions';
+import {answerKey, qualityErrors} from './question-quality';
 
 const CATEGORIES: Record<string, string> = {
   G: 'جغرافيا', H: 'تاريخ', S: 'علوم', A: 'حيوانات وطبيعة', R: 'رياضة', D: 'الحياة اليومية',
@@ -17,21 +18,26 @@ const DIFFICULTY: Record<string, Question['difficulty']> = {e: 'easy', m: 'mediu
 const now = '2026-11-06T00:00:00.000Z', added = '2026-11-20T00:00:00.000Z';
 const note = 'مسودة كتبها Claude بلا مراجعة بشرية. راجع المعلومة والصياغة قبل النشر في الإنتاج.';
 const records: Question[] = [], failures: string[] = [];
-const seen = new Set<string>();
+const seen = new Set<string>(), answers = new Map<string, string>();
+const excluded = new Set(readFileSync('data/starter_excluded.txt', 'utf8').split(/\r?\n/).filter(line => /^\d+$/.test(line)).map(Number));
+const repeated: string[] = [];
+let skipped = 0;
 const print = (text: string) => text.replace(/[ً-ٰٟ]/g, '').replace(/[^\p{L}\p{N}]/gu, '');
 
 readFileSync('data/starter_questions_source.tsv', 'utf8').split(/\r?\n/).filter(Boolean).forEach((line, index) => {
+  if (excluded.has(index + 1)) return;
   const [letter, text, answer, variants, category, difficulty] = line.split('\t');
   const record = {
     id: `starter-20261106-${String(index + 1).padStart(3, '0')}`, letter, text, answer, variants: variants ? variants.split('|') : [], category,
     difficulty: difficulty as Question['difficulty'], status: 'draft' as const, createdAt: now, updatedAt: now, verification: note
   };
-  const errors = validateQuestion(record, records);
-  if (errors.length) failures.push(`${index + 1} ${answer}: ${errors.join('، ')}`);
-  records.push(record); seen.add(print(text));
+  const errors = [...validateQuestion(record, records), ...qualityErrors(record)];
+  if (errors.length) failures.push(`${index + 1} ${text} => ${answer}: ${errors.join('، ')}`);
+  if (answers.has(answerKey(answer))) {repeated.push(`${index + 1} ${answer}`); return;}
+  records.push(record); seen.add(print(text)); answers.set(answerKey(answer), text);
 });
 
-let skipped = 0;
+
 for (const file of readdirSync('data/bank').filter(name => name.endsWith('.txt')).sort()) {
   readFileSync(join('data/bank', file), 'utf8').split(/\r?\n/).forEach((raw, index) => {
     const line = raw.trim();
@@ -48,9 +54,11 @@ for (const file of readdirSync('data/bank').filter(name => name.endsWith('.txt')
       id: `starter-h-${createHash('sha1').update(print(text)).digest('hex').slice(0, 12)}`, letter, text, answer, variants,
       category: CATEGORIES[code], difficulty: DIFFICULTY[level], status: 'draft', createdAt: added, updatedAt: added, verification: note
     };
-    const errors = validateQuestion(record, records);
-    if (errors.length) {failures.push(`${where} ${answer}: ${errors.join('، ')}`); return;}
-    records.push(record); seen.add(print(text));
+    const errors = [...validateQuestion(record, records), ...qualityErrors(record)];
+    if (errors.length) {failures.push(`${where} ${text} => ${answer}: ${errors.join('، ')}`); return;}
+    // One question per answer across the whole bank, so a rephrased question never comes back.
+    if (answers.has(answerKey(answer))) {repeated.push(`${where} ${answer}`); return;}
+    records.push(record); seen.add(print(text)); answers.set(answerKey(answer), text);
   });
 }
 if (failures.length) {console.error(failures.join('\n')); process.exit(1);}
@@ -60,3 +68,4 @@ const count = (key: keyof Question) => Object.fromEntries([...new Set(records.ma
 console.log({records: records.length, skippedDuplicates: skipped, letters: letters.length, minPerLetter: Math.min(...letters.map(l => records.filter(q => q.letter === l).length))});
 console.log(count('difficulty'));
 console.log(Object.fromEntries(letters.map(l => [l, records.filter(q => q.letter === l).length])));
+console.log('repeated answers left out:', repeated.length, repeated.join(' / '));

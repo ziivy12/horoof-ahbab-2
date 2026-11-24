@@ -62,7 +62,10 @@ export class RoomManager {
   async create(rawConfig: unknown, local: boolean) {
     const questions = this.playable();
     if (!questions.length) throw new HttpError(409, 'لا توجد أسئلة منشورة بعد. انشر أسئلة من بوابة الأسئلة أولًا.');
-    const state = createGame(sanitizeConfig(rawConfig), questions);
+    const config = sanitizeConfig(rawConfig);
+    // In an online room the teams name themselves; names left over from the host's last game are ignored.
+    if (local !== true) delete config.teamNames;
+    const state = createGame(config, questions);
     const token = newToken(), tokenHash = hashToken(token), hostKey = newHostKey();
     for (let attempt = 0; attempt < 20; attempt++) {
       const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -121,10 +124,17 @@ export class RoomManager {
     const index = team === 'a' ? 0 : 1;
     return room.state.config.teamNames[index] === DEFAULT_CONFIG.teamNames[index];
   }
+  /** Independent of the game phase, so it also works while the game is paused or mid-question. */
+  private nameTeam(room: Room, team: TeamId, name: string): void {
+    const next = structuredClone(room.state), index = team === 'a' ? 0 : 1;
+    next.config.teamNames[index] = name; next.teams[index].name = name;
+    next.version++; next.updatedAt = Date.now();
+    this.commit(room, next);
+  }
   async join(room: Room, rawName: unknown, team: unknown, rawTeamName?: unknown) {
     if (room.local) throw new HttpError(409, 'هذه مسابقة محلية يديرها المضيف من جهاز واحد');
+    // People are identified by their team; a personal name is optional and no longer asked for.
     const name = cleanName(rawName, 32);
-    if (!name) throw new HttpError(400, 'اكتب اسمك أولًا');
     if (team !== 'a' && team !== 'b') throw new HttpError(400, 'اختر فريقك أولًا');
     // The first participant of each team names it; later members join the named team.
     const teamName = cleanName(rawTeamName, 30);
@@ -135,14 +145,7 @@ export class RoomManager {
     await this.db.query(`insert into room_sessions (token_hash, room_code, role, participant_id) values ($1,$2,'player',$3)`, [tokenHash, room.code, id]);
     room.participants.set(id, {id, name, team, connections: 0});
     room.sessions.set(tokenHash, {role: 'player', participantId: id});
-    if (teamName && this.teamUnnamed(room, team)) {
-      const names = [...room.state.config.teamNames] as [string, string];
-      names[team === 'a' ? 0 : 1] = teamName;
-      try {
-        const next = applyCommand(room.state, {id: `team-name:${id}`, type: 'updateSettings', payload: {settings: {teamNames: names}}}, {role: 'host'}, this.playable(), Date.now(), this.picker);
-        if (next !== room.state) {this.commit(room, next); return {token, participantId: id, team};}
-      } catch {/* the name is optional once the participant is in; the host can still set it */}
-    }
+    if (teamName && this.teamUnnamed(room, team)) this.nameTeam(room, team, teamName);
     this.touch(room);
     return {token, participantId: id, team};
   }
@@ -162,7 +165,7 @@ export class RoomManager {
     const member = session.participantId ? room.participants.get(session.participantId) : undefined;
     if (session.role !== 'player' || !member) throw new HttpError(403, 'هذه العملية غير مسموحة');
     // Identity and team come from the server record, never from the request.
-    return {role: 'participant', participantId: member.id, name: member.name, team: member.team};
+    return {role: 'participant', participantId: member.id, name: member.name || room.state.teams.find(t => t.id === member.team)!.name, team: member.team};
   }
 
   /** Synchronous from read to commit: Node cannot interleave a second command inside it. */
@@ -172,7 +175,18 @@ export class RoomManager {
     if (!input || typeof input !== 'object' || typeof input.id !== 'string' || typeof input.type !== 'string') throw new HttpError(400, 'طلب غير صالح');
     if (!ALLOWED_COMMANDS.has(input.type)) throw new HttpError(400, 'عملية غير معروفة');
     const payload = input.payload && typeof input.payload === 'object' && !Array.isArray(input.payload) ? {...input.payload} : {};
-    if (input.type === 'updateSettings') payload.settings = sanitizeConfig(payload.settings ?? {});
+    if (input.type === 'updateSettings') {
+      const settings = sanitizeConfig(payload.settings ?? {});
+      // A settings form opened before a team named itself still holds the placeholder; never let it undo the name.
+      if (settings.teamNames) {
+        const given = settings.teamNames;
+        settings.teamNames = room.state.config.teamNames.map((current, i) => {
+          const wanted = cleanName(given[i], 30);
+          return !wanted || wanted === DEFAULT_CONFIG.teamNames[i] ? current : wanted;
+        }) as [string, string];
+      }
+      payload.settings = settings;
+    }
     const command: Command = {id: input.id, type: input.type, payload};
     let next: GameState;
     const before = room.state;
@@ -312,7 +326,7 @@ export class RoomManager {
     const engineRole = role === 'player' ? 'participant' : role;
     return {
       ...publicState(room.state, engineRole), code: room.code, local: room.local, revision: room.revision, serverTime: Date.now(),
-      participants: [...room.participants.values()].map(p => ({id: p.id, name: p.name, team: p.team, connected: p.connections > 0})),
+      participants: [...room.participants.values()].map((p, index) => ({id: p.id, name: p.name || `مشارك ${index + 1}`, team: p.team, connected: p.connections > 0})),
       ...(role === 'host' ? {hostKey: room.hostKey} : {})
     };
   }

@@ -3,7 +3,7 @@ import {neighbors, type Cell, type GameState, type Question, type QuestionPicker
 
 // Server-only pacing. None of this reaches a client bundle or a room payload.
 
-const WEIGHTS: Record<string, number> = {easy: 30, medium: 50, hard: 20};
+const WEIGHTS: Record<string, number> = {easy: 10, medium: 60, hard: 30};
 /** A team this many cells (or fewer) from a complete path counts as close to winning. */
 const CLOSE_TO_WIN = 2;
 

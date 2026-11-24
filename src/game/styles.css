@@ -208,10 +208,9 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .player-hint-btn:disabled{opacity:.75}
 .network-warning.floating{position:fixed;left:12px;right:12px;bottom:12px;z-index:30;border-radius:12px;box-shadow:0 8px 24px #0006}
 .board-caption b{font-size:12px;font-weight:800}
-.board-wins{display:flex;align-items:center;gap:5px;margin-top:4px}
-.board-wins i{width:13px;height:13px;border-radius:50%;border:2px solid #ffffff66;display:inline-block}
-.board-wins small{font-size:10px;color:#cdb8dc;margin-inline-start:4px}
 .result-scores small{display:block;font-size:11px;color:#9b84ad;margin-top:2px}
 .team-name-input::placeholder{color:#a28bb4}
 .team-name-input.green{border-color:#45b86b}
 .team-name-input.orange{border-color:#ff8d47}
+.set-wins{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:3px 12px;border-radius:99px;background:#ffe16a22;color:#ffe9a8;font-size:13px}.set-wins b{font-size:17px;color:#ffe16a;margin:0}
+.player-score{display:flex;justify-content:center;gap:20px;font-size:17px;font-weight:800}.player-score span{display:inline-flex;align-items:center;gap:6px}.player-score i{width:12px;height:12px;border-radius:50%}.player-score small{font-size:11px;font-weight:500;color:#cdb8dc}

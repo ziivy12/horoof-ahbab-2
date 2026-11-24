@@ -9,10 +9,9 @@ async function createOnlineRoom(page: Page) {
   expect(code).toMatch(/^[0-9]{6}$/);
   return code;
 }
-async function joinAs(browser: Browser, code: string, name: string, team: 0 | 1) {
+async function joinAs(browser: Browser, code: string, _who: string, team: 0 | 1) {
   const context = await browser.newContext(phone), page = await context.newPage();
   await page.goto(`/?join=${code}`);
-  await page.getByPlaceholder('ما اسمك؟').fill(name);
   await page.locator('.team-picker button').nth(team).click();
   // The first member of each team names it.
   const teamName = page.locator('.team-name-input');
@@ -38,14 +37,16 @@ test('host, two teams and public screen play a full exchange', async ({page: hos
   await expect(playerA.locator('.player-hint-btn')).toBeDisabled();
   await expect(playerA.locator('.hex-board')).toHaveCount(0);
   await expect(host.locator('.board-caption')).toContainText('النسور');
+  await expect(host.locator('.board-caption')).toContainText('الصقور');
+  await expect(display.locator('.board-caption')).toContainText('الصقور');
   const question = (await host.locator('.public-question h2').textContent())!;
   await expect(display.locator('.public-question h2')).toHaveText(question);
   await expect(playerA.locator('.buzzer.ready')).toBeVisible();
   expect(await playerA.content()).not.toContain(question);
 
   await playerA.locator('.buzzer').click();
-  await expect(host.locator('.answering-box')).toContainText('سارة');
-  await expect(display.locator('.buzzer-status')).toContainText('سارة');
+  await expect(host.locator('.answering-box')).toContainText('النسور');
+  await expect(display.locator('.buzzer-status')).toContainText('النسور');
   await expect(playerA.locator('.buzzer strong')).toHaveText('أنت الأسرع!');
 
   await host.getByRole('button', {name: 'خاطئة'}).click();
@@ -62,7 +63,7 @@ test('a browser that sends only a plain click can still press the buzzer', async
   await chooseLetter(host);
   await expect(player.locator('.buzzer.ready')).toBeVisible();
   await player.evaluate(() => document.querySelector('.buzzer')!.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, detail: 1})));
-  await expect(host.locator('.answering-box')).toContainText('سارة');
+  await expect(host.locator('.answering-box')).toContainText('النسور');
 });
 
 test('a correct answer colours the cell and the winning team chooses next', async ({page: host, browser}) => {
@@ -86,7 +87,7 @@ test('a player asks for a hint once per board and everyone sees it, without the 
   await host.getByRole('button', {name: /ابدأ الجولة/}).click();
   await chooseLetter(host);
   await playerA.locator('.buzzer').click();
-  await expect(host.locator('.answering-box')).toContainText('سارة');
+  await expect(host.locator('.answering-box')).toContainText('النسور');
   // Still open while the player's team holds the answer.
   await playerA.locator('.player-hint-btn').click();
   await expect(host.locator('.answer-hint')).toContainText('_');
@@ -107,16 +108,16 @@ test('the buzzer and the hint button never move on the participant screen', asyn
   await host.getByRole('button', {name: /ابدأ الجولة/}).click();
   await chooseLetter(host);
   await expect(playerA.locator('.buzzer.ready')).toBeVisible();
-  expect(await boxes()).toBe(waiting);
+  await expect.poll(boxes).toBe(waiting); // polls past the press animation
   await playerA.locator('.buzzer').click();
   await expect(playerA.locator('.buzzer strong')).toHaveText('أنت الأسرع!');
-  expect(await boxes()).toBe(waiting);
+  await expect.poll(boxes).toBe(waiting); // polls past the press animation
   await playerA.locator('.player-hint-btn').click();
   await expect(playerA.locator('.answer-hint')).toBeVisible();
-  expect(await boxes()).toBe(waiting);
+  await expect.poll(boxes).toBe(waiting); // polls past the press animation
   await host.getByRole('button', {name: 'صحيحة'}).click();
   await expect(playerA.locator('.player-status')).toContainText('إجابة صحيحة');
-  expect(await boxes()).toBe(waiting);
+  await expect.poll(boxes).toBe(waiting); // polls past the press animation
 });
 
 test('a host rejoins with the key and refresh keeps every role in the room', async ({page: host, browser}) => {
@@ -186,4 +187,28 @@ test('Cairo is served from this origin and the page stays Arabic RTL', async ({p
   expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
   expect(await page.title()).toContain('حروف مع أحبابك');
   expect(external).toEqual([]);
+});
+
+test('a won game shows as 1 at once, and two wins turn into one set', async ({page: host, browser}) => {
+  await host.goto('/');
+  await host.getByRole('button', {name: /بدء مسابقة/}).click();
+  await host.locator('.toggle-row', {hasText: 'اكتشاف الفوز تلقائيًا'}).click();
+  await host.getByRole('button', {name: 'إنشاء المسابقة'}).click();
+  const code = (await host.locator('.room-code b').textContent())!.trim();
+  const player = await joinAs(browser, code, '', 0);
+  await host.getByRole('button', {name: /ابدأ الجولة/}).click();
+  const win = async () => {
+    await host.getByRole('button', {name: 'إعلان الفائز يدويًا'}).click();
+    await host.locator('.declare-teams button').first().click();
+  };
+  await win();
+  await expect(host.locator('.result-scores b').first()).toHaveText('١');
+  await host.getByRole('button', {name: 'اللعبة التالية'}).click();
+  await expect(host.locator('.score-hex').first()).toHaveText('١');
+  await expect(player.locator('.player-score span').first()).toContainText('١');
+  await win();
+  await expect(host.locator('.victory-card h2')).toContainText('يكسبون الجولة');
+  await host.getByRole('button', {name: 'الجولة التالية'}).click();
+  await expect(host.locator('.score-hex').first()).toHaveText('٠');
+  await expect(host.locator('.set-wins b').first()).toHaveText('١');
 });

@@ -1,5 +1,5 @@
-# Copy 2 of the game. The pages are served by Wix at hooroof.net; this service is the game server
-# (API + Socket.IO). Its database is a dedicated "horoof2" schema in the Supabase project
+# Copy 2 of the game, served at hooroof.net (domain bought at Wix; its DNS points here).
+# This service serves the pages, the API and Socket.IO. Its database is a dedicated "horoof2" schema in the Supabase project
 # zbm-lobby-screen (role "horoof2", search_path=horoof2), separate from the original game's data.
 # DATABASE_URL and ADMIN_PASSWORD_HASH are pasted in the Render dashboard, never committed here.
 services:
@@ -21,7 +21,8 @@ services:
         value: "yes"
       - key: ADMIN_PASSWORD_HASH
         sync: false
+      # Empty: hooroof.net is served by this service, so the pages call it on the same address.
       - key: PUBLIC_API_ORIGIN
-        value: https://horoof-2.onrender.com
+        value: ""
       - key: PUBLIC_SITE_ORIGIN
         value: https://hooroof.net,https://www.hooroof.net

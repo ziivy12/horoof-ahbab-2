@@ -1,12 +1,13 @@
-# The database lives in a dedicated "horoof" schema inside the Supabase project
-# zbm-lobby-screen (role "horoof", search_path=horoof). DATABASE_URL is set in the
-# Render dashboard and uses the Supabase session pooler (IPv4), never committed here.
+# Copy 2 of the game. The pages are served by Wix at hooroof.net; this service is the game server
+# (API + Socket.IO). Its database is a dedicated "horoof2" schema in the Supabase project
+# zbm-lobby-screen (role "horoof2", search_path=horoof2), separate from the original game's data.
+# DATABASE_URL and ADMIN_PASSWORD_HASH are pasted in the Render dashboard, never committed here.
 services:
   - type: web
-    name: horoof-preview
+    name: horoof-2
     runtime: docker
     region: singapore
-    plan: starter
+    plan: free
     healthCheckPath: /api/health
     autoDeployTrigger: checksPass
     envVars:
@@ -20,3 +21,5 @@ services:
         value: "yes"
       - key: ADMIN_PASSWORD_HASH
         sync: false
+      - key: PUBLIC_SITE_ORIGIN
+        value: https://hooroof.net,https://www.hooroof.net

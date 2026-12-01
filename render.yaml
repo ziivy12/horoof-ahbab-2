@@ -21,5 +21,7 @@ services:
         value: "yes"
       - key: ADMIN_PASSWORD_HASH
         sync: false
+      - key: PUBLIC_API_ORIGIN
+        value: https://horoof-2.onrender.com
       - key: PUBLIC_SITE_ORIGIN
         value: https://hooroof.net,https://www.hooroof.net

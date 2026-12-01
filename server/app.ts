@@ -172,7 +172,11 @@ export async function buildApp(options: AppOptions) {
   if (options.staticDir && existsSync(options.staticDir)) {
     await app.register(fastifyStatic, {
       root: options.staticDir, wildcard: false, cacheControl: false,
-      setHeaders: (response, path) => response.setHeader('Cache-Control', /[\\/]_astro[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache')
+      setHeaders: (response, path) => {
+      const asset = /[\\/]_astro[\\/]/.test(path);
+      response.setHeader('Cache-Control', asset ? 'public, max-age=31536000, immutable' : 'no-cache');
+      if (asset) {response.setHeader('Access-Control-Allow-Origin', '*'); response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');}
+    }
     });
     app.setNotFoundHandler((request, reply) => {
       if (request.url.startsWith('/api/') || request.method !== 'GET') return reply.status(404).send({error: 'المسار غير موجود'});

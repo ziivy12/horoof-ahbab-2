@@ -4,7 +4,7 @@ import {QRCodeSVG} from 'qrcode.react';
 import {Play, Users, ArrowLeft, ArrowRight, Settings, BookOpen, HelpCircle, Info, Volume2, VolumeX, Trophy, Sparkles, House, X, Monitor, Copy, Wifi, WifiOff, Pause, RotateCcw, Check, RefreshCw, Eye, EyeOff, ChevronLeft, UserRound, Radio, Maximize, Timer, LockKeyhole, BellRing, Plus, MoveHorizontal} from 'lucide-react';
 import {BOARDS_PER_SET,DEFAULT_CONFIG,cleanConfig,type Config,type TeamId} from '../shared/engine';
 import Admin from './Admin';
-import {displayLetter} from './display';
+import {displayLetter,API_ORIGIN} from './display';
 import useMusic from './useMusic';
 
 type Session={code:string;token?:string;role:'host'|'player'|'display';team?:TeamId;participantId?:string};
@@ -39,7 +39,7 @@ async function api(path:string,body?:any,options:{signal?:AbortSignal;timeoutMs?
  const timeout=setTimeout(abort,options.timeoutMs??12000);
  try {
   let res:Response;
-  try{res=await fetch('/api'+path,{method:body===undefined?'GET':'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json',...(options.token?{Authorization:'Bearer '+options.token}:{})},signal:controller.signal,...(body!==undefined?{body:JSON.stringify(body)}:{})});}
+  try{res=await fetch(API_ORIGIN+'/api'+path,{method:body===undefined?'GET':'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json',...(options.token?{Authorization:'Bearer '+options.token}:{})},signal:controller.signal,...(body!==undefined?{body:JSON.stringify(body)}:{})});}
   catch{throw new ApiConnectionError(controller.signal.aborted?'انتهت مهلة الاتصال بالخادم. سنحاول الاتصال مجددًا.':'تعذر الاتصال بالخادم. تحقق من اتصالك ثم حاول مجددًا.');}
   if(!res.headers.get('content-type')?.includes('application/json'))throw new ApiConnectionError('تعذر الوصول إلى خدمة اللعبة. حاول مجددًا بعد قليل.');
   let data:any;try{data=await res.json();}catch{throw new ApiConnectionError('وصل رد غير مكتمل من الخادم. أعد المحاولة.');}
@@ -165,7 +165,7 @@ useEffect(()=>{
   // The room request and the socket start together. The socket is the live channel;
   // REST polling only takes over if it cannot connect, for example on a filtered network.
   void api(url,undefined,{timeoutMs:4000,token:identity.token}).then(next=>{if(!cancelled){update(next);setConnected(true);}}).catch(reportFailure);
-  socket=io({auth:{code:identity.code,token:identity.token},transports:['websocket','polling'],reconnection:true,reconnectionDelay:300,reconnectionDelayMax:2000});
+  {const socketOptions={auth:{code:identity.code,token:identity.token},transports:['websocket','polling'],reconnection:true,reconnectionDelay:300,reconnectionDelayMax:2000};socket=API_ORIGIN?io(API_ORIGIN,socketOptions):io(socketOptions);}
   socketRef.current=socket;
   const startFallback=()=>{clearTimeout(fallback);fallback=setTimeout(()=>{if(!cancelled&&!socket?.connected&&!polling){polling=true;void poll();}},4000);};
   socket.on('state',update);

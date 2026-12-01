@@ -35,11 +35,13 @@ export async function buildApp(options: AppOptions) {
     catch {done(new HttpError(400, 'طلب غير صالح'));}
   });
 
+  // PUBLIC_SITE_ORIGIN may list several origins, comma separated, when the pages are served elsewhere (Wix).
+  const allowedOrigins = (options.publicOrigin ?? '').split(',').map(value => value.trim().replace(/\/$/, '')).filter(Boolean);
   const originAllowed = (origin: string | undefined, host: string | undefined) => {
     if (!origin) return true;
     try {
       const url = new URL(origin);
-      return url.origin === options.publicOrigin || url.host === host;
+      return allowedOrigins.includes(url.origin) || url.host === host;
     } catch {return false;}
   };
 
@@ -48,6 +50,13 @@ export async function buildApp(options: AppOptions) {
     reply.header('X-Content-Type-Options', 'nosniff').header('Referrer-Policy', 'same-origin').header('Content-Security-Policy', CSP);
     if (!request.url.startsWith('/api/')) return;
     reply.header('Cache-Control', 'no-store');
+    const origin = request.headers.origin;
+    if (origin && allowedOrigins.includes(origin.replace(/\/$/, ''))) {
+      reply.header('Access-Control-Allow-Origin', origin).header('Vary', 'Origin')
+        .header('Access-Control-Allow-Headers', 'Content-Type, Authorization').header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
+        .header('Access-Control-Max-Age', '600');
+      if (request.method === 'OPTIONS') return reply.code(204).send();
+    }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       if (!originAllowed(request.headers.origin, request.headers.host)) throw new HttpError(403, 'الطلب يجب أن يأتي من موقع اللعبة نفسه');
       if (!(request.headers['content-type'] ?? '').includes('application/json')) throw new HttpError(415, 'أرسل الطلب بصيغة JSON');
@@ -177,7 +186,8 @@ export async function buildApp(options: AppOptions) {
 
   const io = new Server(app.server, {
     serveClient: false, perMessageDeflate: false, httpCompression: false, pingInterval: 5_000, pingTimeout: 5_000, maxHttpBufferSize: SMALL_BODY,
-    allowRequest: (request, done) => done(null, originAllowed(request.headers.origin, request.headers.host))
+    allowRequest: (request, done) => done(null, originAllowed(request.headers.origin, request.headers.host)),
+    cors: {origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin.replace(/\/$/, '')))}
   });
   const group = (code: string, role: string) => `${code}:${role}`;
   // Each role's view is built once per change and pushed before any database write.

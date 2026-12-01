@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import {API_ORIGIN} from './display';
 import { ArrowRight, Search, Plus, X, Check, Upload, Download, LogOut, ShieldCheck, BookOpen, Eye, Pencil, CircleAlert, Ban, RefreshCw } from 'lucide-react';
 import './Admin.css';
 import {displayLetter} from './display';
@@ -57,7 +58,7 @@ export default function Admin({onClose}:{onClose:()=>void}) {
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
   try{
    let res:Response;
-   try{res=await fetch(url,{cache:'no-store',credentials:'same-origin',...opts,signal:controller.signal,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{ }),...opts.headers}});}
+   try{res=await fetch(API_ORIGIN+url,{cache:'no-store',credentials:'same-origin',...opts,signal:controller.signal,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{ }),...opts.headers}});}
    catch{throw new Error(controller.signal.aborted?'انتهت مهلة الاتصال. حاول مجددًا.':'تعذر الاتصال. تحقق من الإنترنت ثم حاول مجددًا.');}
    if(!(res.headers.get('content-type')||'').includes('application/json'))throw new Error('تعذر الوصول إلى بوابة الأسئلة. حاول مجددًا بعد قليل.');
    const data=await res.json();
@@ -86,7 +87,7 @@ export default function Admin({onClose}:{onClose:()=>void}) {
  }
  async function importFile(f?:File){if(!f)return;setImportBusy(true);setNotice('');try{const r=await request('/api/admin/import',{method:'POST',body:JSON.stringify({format:f.name.toLowerCase().endsWith('.csv')?'csv':'json',content:await f.text()})});setImportReport(r);await Promise.all([refresh(),refreshStats()]);}catch(e:any){setNotice(e.message);}finally{setImportBusy(false);if(file.current)file.current.value='';}}
  async function exportFile(format:'json'|'csv'){
-  try{const res=await fetch(`/api/admin/export?format=${format}`,{headers:{Authorization:`Bearer ${token}`}});if(!res.ok)throw new Error('تعذر التصدير، تحقق من جلسة المشرف');const url=URL.createObjectURL(await res.blob());const a=document.createElement('a');a.href=url;a.download=`horoof-questions.${format}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}catch(e:any){setNotice(e.message);}
+  try{const res=await fetch(`${API_ORIGIN}/api/admin/export?format=${format}`,{headers:{Authorization:`Bearer ${token}`}});if(!res.ok)throw new Error('تعذر التصدير، تحقق من جلسة المشرف');const url=URL.createObjectURL(await res.blob());const a=document.createElement('a');a.href=url;a.download=`horoof-questions.${format}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}catch(e:any){setNotice(e.message);}
  }
  const shown=questions.slice((page-1)*20,page*20);
  return <main className="admin-page" dir="rtl">

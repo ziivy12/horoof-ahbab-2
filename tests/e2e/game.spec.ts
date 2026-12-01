@@ -35,7 +35,9 @@ test('host, two teams and public screen play a full exchange', async ({page: hos
   await expect(host.getByRole('button', {name: /عرض السؤال وفتح الأجراس/})).toHaveCount(0);
   // The hint opens only after a buzz, for the team holding the turn.
   await expect(playerA.locator('.player-hint-btn')).toBeDisabled();
-  await expect(playerA.locator('.hex-board')).toHaveCount(0);
+  // Participants see the board to follow progress, but it is read only: no cell can be chosen.
+  await expect(playerA.locator('.player-board .hex-board')).toBeVisible();
+  await expect(playerA.locator('.hex-cell:not(.disabled)')).toHaveCount(0);
   await expect(host.locator('.board-caption')).toContainText('النسور');
   await expect(host.locator('.board-caption')).toContainText('الصقور');
   await expect(display.locator('.board-caption')).toContainText('الصقور');
@@ -76,8 +78,9 @@ test('a correct answer colours the cell and the winning team chooses next', asyn
   await playerA.locator('.buzzer').click();
   await host.getByRole('button', {name: 'صحيحة'}).click();
   await expect(host.locator('.correct-answer-result')).toBeVisible();
-  // Participants never get the board; the host picks the next letter for them.
-  await expect(playerA.locator('.hex-board')).toHaveCount(0);
+  // Participants see the board to follow progress, but it is read only: no cell can be chosen.
+  await expect(playerA.locator('.player-board .hex-board')).toBeVisible();
+  await expect(playerA.locator('.hex-cell:not(.disabled)')).toHaveCount(0);
   await expect(playerA.locator('.player-status')).toContainText('إجابة صحيحة');
   await chooseLetter(host);
   await expect(host.locator('.public-question h2')).toBeVisible();
@@ -235,13 +238,13 @@ test('a won game shows as 1 at once, and two wins turn into one set', async ({pa
     await host.locator('.declare-teams button').first().click();
   };
   await win();
-  await expect(host.locator('.result-scores b').first()).toHaveText('١');
+  await expect(host.locator('.result-scores b').first()).toHaveText('1');
   await host.getByRole('button', {name: 'اللعبة التالية'}).click();
-  await expect(host.locator('.score-hex').first()).toHaveText('١');
-  await expect(player.locator('.player-score span').first()).toContainText('١');
+  await expect(host.locator('.score-hex').first()).toHaveText('1');
+  await expect(player.locator('.player-score span').first()).toContainText('1');
   await win();
   await expect(host.locator('.victory-card h2')).toContainText('يكسبون الجولة');
   await host.getByRole('button', {name: 'الجولة التالية'}).click();
-  await expect(host.locator('.score-hex').first()).toHaveText('٠');
-  await expect(host.locator('.set-wins b').first()).toHaveText('١');
+  await expect(host.locator('.score-hex').first()).toHaveText('0');
+  await expect(host.locator('.set-wins b').first()).toHaveText('1');
 });

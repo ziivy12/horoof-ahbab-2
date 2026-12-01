@@ -251,3 +251,53 @@ html:has(.player-screen),body:has(.player-screen){overflow:hidden;overscroll-beh
 .player-screen .buzzer strong{top:43%;height:24%;font-size:clamp(14px,calc(var(--bell) * .09),21px);line-height:1.2}
 .player-screen .buzzer span{top:68%;height:20%;left:17%;width:66%;font-size:clamp(9px,calc(var(--bell) * .05),12px);line-height:1.35}
 .player-top{gap:2px;justify-content:flex-start}.player-screen .player-top h1{margin:0;font-size:clamp(19px,3.3vh,24px);line-height:1.5}.player-score{line-height:1.3;font-size:15px}
+
+/* Copy 2 — participant phone: a read-only board above the buzzer. Every slot keeps a fixed height, so nothing moves. */
+.page-room:has(.player-screen) .room-header{height:52px;min-height:52px;padding:6px 14px;gap:10px}
+.page-room:has(.player-screen) .room-name{display:none}
+.page-room:has(.player-screen) .room-header .brand{font-size:20px}
+.page-room:has(.player-screen) .room-header .brand-hex{width:26px;height:29px;font-size:19px}
+.player-screen{--head:52px;--top:clamp(44px,8vh,64px);--status:clamp(78px,13vh,104px);--slot:clamp(34px,6vh,50px);--hint:clamp(44px,7vh,56px);--board:clamp(112px,25vh,270px)}
+@supports(height:1svh){.player-screen{--top:clamp(44px,8svh,64px);--status:clamp(78px,13svh,104px);--slot:clamp(34px,6svh,50px);--hint:clamp(44px,7svh,56px);--board:clamp(112px,25svh,270px)}}
+.player-screen{--bell:max(88px,min(230px,58vw,var(--full) - var(--head) - var(--top) - var(--board) - var(--status) - var(--slot) - var(--hint) - 62px));padding-top:6px}
+.player-board{flex:none;height:var(--board);width:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;margin:0 0 8px;overflow:hidden}
+.player-board .hex-board{height:100%;width:auto;max-width:100%;max-height:100%;border-radius:12px}
+.player-screen .buzzer{margin:6px auto 14px}
+
+/* Copy 2 — simple host view for a phone. */
+.host-mobile{position:relative;z-index:2;width:100%;max-width:520px;margin:0 auto;padding:10px 12px 26px;display:flex;flex-direction:column;gap:10px;color:#fff}
+.hm-score{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hm-score>div{border:2px solid;border-radius:14px;background:#ffffff0d;padding:6px 10px;display:flex;flex-direction:column;align-items:center;min-width:0}
+.hm-score b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.hm-score span{font-size:22px;font-weight:900;line-height:1.3}.hm-score small{font-size:11px;font-weight:500;color:#cdb8dc}
+.hm-board{position:relative;display:flex;justify-content:center;border-radius:14px;overflow:hidden}
+.hm-board .hex-board{width:100%;height:auto;max-height:44vh}
+.hm-board .pause-overlay{gap:6px}.hm-board .pause-overlay h2{font-size:24px}
+.hm-card{background:#fffdf7;color:#3b1f5c;border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px;text-align:center;box-shadow:0 4px 0 #35204b}
+.hm-card h2{margin:0;font-size:20px;line-height:1.6}
+.hm-note{margin:0;font-size:14px;color:#6b4f88}
+.hm-last{margin:0;font-size:14px;color:#245c46;background:#e6f7ef;border-radius:10px;padding:6px 10px}
+.hm-big{width:100%;min-height:62px;font-size:19px!important;font-weight:800;border-radius:16px!important}
+.hm-small{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;border-radius:12px;border:1px solid #d9cae5;background:#f2e9fa;color:#593580;font:inherit;font-size:14px;font-weight:700}
+.hm-small:disabled,.hm-bar button:disabled{opacity:.5}
+.hm-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hm-qhead{display:flex;align-items:center;justify-content:space-between}
+.hm-card .letter-pill{background:#5f378e;color:#ffe27a;font-size:16px;padding:4px 14px}
+.hm-timer{display:inline-flex;align-items:center;gap:4px;font-size:22px;color:#5f378e}.hm-timer.urgent{color:#d0453a}
+.hm-question{margin:0;font-size:18px;line-height:1.8;font-weight:700}
+.hm-answer{min-height:54px;border:2px dashed #b595ce;border-radius:14px;background:#f5eefb;color:#6b4f88;font:inherit;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px}
+.hm-answer small{font-size:12px}.hm-answer b{font-size:24px;color:#1f7a4d}
+.hm-card .buzzing-live{background:#e6f7ef;color:#245c46;font-size:16px;font-weight:700}
+.hm-buzz{display:grid;grid-template-columns:1fr 1fr;gap:8px}.hm-buzz button{min-height:50px;border:2px solid;border-radius:12px;background:#fff;font:inherit;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px}
+.hm-who{margin:0;border:2px solid;border-radius:12px;padding:8px;font-size:16px}.hm-who b{font-size:19px}
+.hm-judge{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hm-judge button{min-height:76px;border:0;border-radius:16px;font:inherit;font-size:21px;font-weight:900;display:flex;align-items:center;justify-content:center;gap:8px}
+.hm-code{display:flex;flex-direction:column;align-items:center;border:0;border-radius:14px;background:#f5eefb;color:#5f378e;padding:8px;font:inherit}
+.hm-code b{font-size:34px;letter-spacing:4px;direction:ltr}.hm-code small,.hm-code span{font-size:12px}
+.hm-bar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.hm-bar button{background:#ffffff14;border:1px solid #b595ce55;color:#fff;border-radius:12px;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:inherit;font-size:12px}
+.hm-switch{align-self:center;background:none;border:0;color:#cdb8dc;text-decoration:underline;font:inherit;font-size:12px}
+/* Copy 2 — small phones: room for the team name, a slightly smaller board, bell text on one line. */
+.player-screen{--top:clamp(52px,8vh,64px);--board:clamp(104px,21vh,270px)}
+@supports(height:1svh){.player-screen{--top:clamp(52px,8svh,64px);--board:clamp(104px,21svh,270px)}}
+.player-screen .buzzer strong{font-size:clamp(12px,calc(var(--bell) * .1),21px);white-space:nowrap;text-overflow:ellipsis}

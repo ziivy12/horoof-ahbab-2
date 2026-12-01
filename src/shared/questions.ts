@@ -51,13 +51,13 @@ export function isAcceptedAnswer(input: string, question: Question): boolean {
 export function validateQuestion(candidate: Partial<Question>, existing: Question[] = []): string[] {
  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return ['بيانات السؤال يجب أن تكون سجلًا صالحًا'];
  const errors: string[] = [];
- if (typeof candidate.id !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(candidate.id)) errors.push('معرّف السؤال مطلوب، ويجب أن يتكوّن من حروف لاتينية أو أرقام أو شرطة، وألا يتجاوز ١٢٠ حرفًا');
+ if (typeof candidate.id !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(candidate.id)) errors.push('معرّف السؤال مطلوب، ويجب أن يتكوّن من حروف لاتينية أو أرقام أو شرطة، وألا يتجاوز 120 حرفًا');
  if (!ARABIC_LETTERS.includes(candidate.letter as any)) errors.push('الحرف المستهدف غير صالح');
  if (typeof candidate.text !== 'string' || normalizeArabic(candidate.text).length < 10) errors.push('نص السؤال قصير أو مفقود');
- else if (candidate.text.length > 1500) errors.push('نص السؤال طويل جدًا؛ الحد الأقصى ١٥٠٠ حرف');
+ else if (candidate.text.length > 1500) errors.push('نص السؤال طويل جدًا؛ الحد الأقصى 1500 حرف');
  if (typeof candidate.answer !== 'string' || !normalizeArabic(candidate.answer)) errors.push('الإجابة مطلوبة');
  else if (answerInitial(candidate.answer) !== candidate.letter) errors.push('الإجابة لا تبدأ بالحرف المحدد بعد تجاهل «الـ» التعريف');
- else if (candidate.answer.length > 300) errors.push('الإجابة طويلة جدًا؛ الحد الأقصى ٣٠٠ حرف');
+ else if (candidate.answer.length > 300) errors.push('الإجابة طويلة جدًا؛ الحد الأقصى 300 حرف');
  if (!Array.isArray(candidate.variants) || candidate.variants.some(v => typeof v !== 'string' || !normalizeArabic(v))) errors.push('بدائل الإجابة يجب أن تكون قائمة نصوص غير فارغة');
  else if (candidate.variants.some(v => answerInitial(v) !== candidate.letter)) errors.push('كل بديل للإجابة يجب أن يبدأ بالحرف المحدد');
  if (typeof candidate.category !== 'string' || !candidate.category.trim()) errors.push('التصنيف مطلوب');

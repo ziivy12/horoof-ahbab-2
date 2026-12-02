@@ -12,7 +12,8 @@ export async function openDb(url?: string, dataDir?: string): Promise<Db> {
   if (url) {
     const {default: pg} = await import('pg');
     const needsTls = process.env.DATABASE_SSL !== 'false' && !/@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(url) && !/sslmode=disable/.test(url);
-    const pool = new pg.Pool({connectionString: url, max: 6, ...(needsTls ? {ssl: {rejectUnauthorized: false}} : {})});
+    // Timeouts so a connection the pooler dropped while idle fails fast and is replaced, instead of hanging every request.
+    const pool = new pg.Pool({connectionString: url, max: 6, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000, query_timeout: 15000, keepAlive: true, ...(needsTls ? {ssl: {rejectUnauthorized: false}} : {})});
     pool.on('error', error => console.error(JSON.stringify({level: 'error', msg: 'pg pool', error: error.message})));
     return {
       query: (sql, params) => pool.query(sql, params as any[]) as any,

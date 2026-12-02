@@ -94,7 +94,8 @@ export async function buildApp(options: AppOptions) {
 
   app.get('/api/health', async () => {
     let database = true;
-    try {await db.query('select 1');} catch {database = false;}
+    // Answer within 3 s even if the database is slow, so the host's 5 s health check never times out.
+    try {await Promise.race([db.query('select 1'), new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000))]);} catch {database = false;}
     return {ok: database, transport: 'websocket', adminAuth: 'password', ownerAuthenticated: false, database, release: options.release ?? 'dev', uptimeSeconds: Math.round(process.uptime())};
   });
   app.get('/api/bank/stats', async () => bank.stats());

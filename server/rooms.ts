@@ -15,17 +15,12 @@ export interface Room {
   code: string; local: boolean; hostKey: string; state: GameState; revision: number;
   participants: Map<string, Participant>; sessions: Map<string, Session>;
   connections: number; lastActive: number; timer?: NodeJS.Timeout; saveTimer?: NodeJS.Timeout; saving?: Promise<void>;
-  /** Consecutive buzzes won by the same team. Server memory only. */
-  streak?: {team: TeamId; count: number};
   /** Presses collected for the current attempt until the slowest connection could have arrived. */
   window?: {attemptId: string; entries: BuzzEntry[]; timer?: NodeJS.Timeout};
 }
 const TIMER_CHOICES = [0, 15, 30, 45, 60, 90];
 const MAX_PARTICIPANTS = 200;
 const SAVE_DELAY_MS = 40;
-// After a team wins this many buzzes in a row, its presses wait briefly so the other team can get in.
-const STREAK_LIMIT = 3;
-const STREAK_HOLD_MS = 700;
 // Each phone's one-way delay (half its measured round trip) is subtracted from its press time,
 // so the fastest hand wins rather than the fastest connection. Capped so a bad link cannot
 // stall the game, and so a phone cannot claim an unlimited head start.
@@ -195,10 +190,6 @@ export class RoomManager {
     if (next !== before) {
       const shown = next.current?.question.id;
       if (shown && shown !== before.current?.question.id) this.bank.markUsed(shown);
-      const winner = next.current?.winner;
-      if (input.type === 'buzz' && winner && !before.current?.winner) {
-        room.streak = room.streak?.team === winner.team ? {team: winner.team, count: room.streak.count + 1} : {team: winner.team, count: 1};
-      }
       this.commit(room, next);
     }
     observe(`engine.${input.type}`, performance.now() - started);
@@ -211,7 +202,6 @@ export class RoomManager {
     // One participant has one possible buzz for an attempt, so retries over HTTP are harmless.
     return this.command(room, session, {id: `buzz:${session.participantId}:${attemptId}`.slice(0, 200), type: 'buzz', payload: {questionId, attemptId}});
   }
-  /** Same as buzz, except a team on a winning streak is held back for a moment first. */
   /** Records a round trip measured by the server for this participant's socket. */
   recordRtt(room: Room, session: Session, rtt: number): void {
     const member = session.participantId ? room.participants.get(session.participantId) : undefined;
@@ -226,7 +216,7 @@ export class RoomManager {
   }
   /**
    * Presses are collected briefly and the earliest estimated press time wins: arrival minus that
-   * phone's delay, plus a hold for a team on a winning streak. The window closes once the slowest
+   * phone's delay. Every team is treated the same, with no hold for a winning streak. The window closes once the slowest
    * connected phone could no longer beat the current leader.
    */
   buzzPaced(room: Room, session: Session, payload: {questionId?: unknown; attemptId?: unknown}): Promise<GameState> {
@@ -239,8 +229,7 @@ export class RoomManager {
     room.window ??= {attemptId: current!.attemptId, entries: []};
     const window = room.window!;
     if (window.entries.some(entry => entry.session === session)) return Promise.resolve().then(() => this.buzz(room, session, payload));
-    const held = room.streak?.team === member!.team && room.streak.count >= STREAK_LIMIT ? STREAK_HOLD_MS : 0;
-    const pressedAt = Date.now() - this.delayOf(member) + held;
+    const pressedAt = Date.now() - this.delayOf(member);
     return new Promise<GameState>((resolve, reject) => {
       window.entries.push({session, payload, pressedAt, resolve, reject});
       const slowest = Math.max(0, ...[...room.participants.values()].filter(p => p.connections > 0).map(p => this.delayOf(p)));

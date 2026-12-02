@@ -51,8 +51,8 @@ test('a new game shows unseen questions before repeating any', async () => {
   assert.notEqual(shown, firstId);
 });
 
-test('after three buzzes in a row, the same team is held back and the other team can win the race', async () => {
-  const host = await createRoom(server, {size: 6}), a = await joinPlayer(server, host.code, 'أ', 'a'), b = await joinPlayer(server, host.code, 'ب', 'b');
+test('a team that won three buzzes in a row is not held back', async () => {
+  const host = await createRoom(server, {size: 6}), a = await joinPlayer(server, host.code, 'أ', 'a');
   const buzz = (player: {token: string}, current: any) => server.api(`/rooms/${host.code}/buzz`, {token: player.token, questionId: current.id, attemptId: current.attemptId});
   for (let i = 0; i < 3; i++) {
     const opened = await openQuestion(server, host, i);
@@ -61,17 +61,9 @@ test('after three buzzes in a row, the same team is held back and the other team
     await act(server, host, 'incorrect');
     await act(server, host, 'cancel');
   }
-  // Alone, the held team still wins, only later.
-  const alone = await openQuestion(server, host, 3), started = Date.now();
-  assert.equal((await buzz(a, alone.current)).data.current.winner.team, 'a');
-  assert.ok(Date.now() - started >= 600);
-  await act(server, host, 'incorrect'); await act(server, host, 'incorrect'); await act(server, host, 'cancel');
-  const opened = await openQuestion(server, host, 4);
-  const held = buzz(a, opened.current);
-  await new Promise(resolve => setTimeout(resolve, 100));
-  const quick = await buzz(b, opened.current);
-  assert.equal(quick.data.current.winner.team, 'b');
-  assert.equal((await held).status, 409);
+  const next = await openQuestion(server, host, 3), started = Date.now();
+  assert.equal((await buzz(a, next.current)).data.current.winner.team, 'a');
+  assert.ok(Date.now() - started < 400);
 });
 
 test('a phone on a slower connection is credited with its delay', async () => {

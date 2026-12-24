@@ -7,7 +7,7 @@ services:
     name: horoof-2
     runtime: docker
     region: singapore
-    plan: free
+    plan: starter
     healthCheckPath: /api/health
     autoDeployTrigger: checksPass
     envVars:

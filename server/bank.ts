@@ -126,10 +126,19 @@ export class Bank {
       knownIds.add(candidate.id); knownPrints.set(fingerprint(candidate.text), candidate.id);
       accepted.push(candidate);
     });
-    for (const q of accepted) {
+    // One statement for the whole batch: a round trip per question kept the site down for minutes after each wake-up.
+    // Rows another instance added since the last reload are skipped: during a deploy two servers seed at the same time,
+    // and a duplicate key here used to stop the new one from starting.
+    if (accepted.length) {
+      const rows = accepted.map(q => ({
+        id: q.id, letter: q.letter, text: q.text, fingerprint: fingerprint(q.text), answer: q.answer, variants: q.variants, category: q.category,
+        difficulty: q.difficulty, status: q.status, verification: q.verification, created_at: q.createdAt, updated_at: q.updatedAt
+      }));
       await this.db.query(
-        `insert into questions (${COLUMNS}) values ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12)`,
-        [q.id, q.letter, q.text, fingerprint(q.text), q.answer, JSON.stringify(q.variants), q.category, q.difficulty, q.status, q.verification, q.createdAt, q.updatedAt]);
+        `insert into questions (${COLUMNS}) select ${COLUMNS} from jsonb_to_recordset($1::jsonb) as r(id text, letter text, text text, fingerprint text,
+         answer text, variants jsonb, category text, difficulty text, status text, verification text, created_at timestamptz, updated_at timestamptz)
+         on conflict do nothing`,
+        [JSON.stringify(rows)]);
     }
     await this.reload();
     return {imported: accepted.length, rejected};

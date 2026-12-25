@@ -11,6 +11,7 @@ const BANNED = [
 export const answerKey = (answer: string) => answer.split(/\s+/).map(bare).join(' ');
 export function qualityErrors(q: {text: string; answer: string}): string[] {
   const errors: string[] = [], inText = words(q.text);
+  if (q.text.length < 10) errors.push('نص السؤال قصير');
   for (const word of words(q.answer)) {
     if (word.length < 3 || FILLER.has(word)) continue;
     if (inText.some(other => other === word || (word.length > 3 && other.includes(word)) || (other.length > 3 && word.startsWith(other)))) errors.push(`الإجابة تظهر في السؤال: ${word}`);

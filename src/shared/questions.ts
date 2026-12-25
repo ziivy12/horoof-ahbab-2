@@ -53,7 +53,7 @@ export function validateQuestion(candidate: Partial<Question>, existing: Questio
  const errors: string[] = [];
  if (typeof candidate.id !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(candidate.id)) errors.push('معرّف السؤال مطلوب، ويجب أن يتكوّن من حروف لاتينية أو أرقام أو شرطة، وألا يتجاوز 120 حرفًا');
  if (!ARABIC_LETTERS.includes(candidate.letter as any)) errors.push('الحرف المستهدف غير صالح');
- if (typeof candidate.text !== 'string' || normalizeArabic(candidate.text).length < 10) errors.push('نص السؤال قصير أو مفقود');
+ if (typeof candidate.text !== 'string' || !/[\p{L}\p{N}]/u.test(candidate.text)) errors.push('اكتب نص السؤال');
  else if (candidate.text.length > 1500) errors.push('نص السؤال طويل جدًا؛ الحد الأقصى 1500 حرف');
  if (typeof candidate.answer !== 'string' || !normalizeArabic(candidate.answer)) errors.push('الإجابة مطلوبة');
  else if (answerInitial(candidate.answer) !== candidate.letter) errors.push('الإجابة لا تبدأ بالحرف المحدد بعد تجاهل «الـ» التعريف');
@@ -64,7 +64,6 @@ export function validateQuestion(candidate: Partial<Question>, existing: Questio
  if (!['easy','medium','hard'].includes(String(candidate.difficulty))) errors.push('مستوى الصعوبة غير صالح');
  if (!['draft','published','disabled'].includes(String(candidate.status))) errors.push('حالة المراجعة غير صالحة');
  for (const field of ['createdAt','updatedAt'] as const) if (!candidate[field] || !Number.isFinite(Date.parse(candidate[field]!))) errors.push('تاريخ الإنشاء أو التحديث غير صالح');
- if (typeof candidate.verification !== 'string' || !candidate.verification.trim()) errors.push('ملاحظة المراجعة أو المصدر مطلوبة');
  if (existing.some(q => q && q.id !== candidate.id && normalizeArabic(q.text) === normalizeArabic(candidate.text ?? ''))) errors.push('يوجد سؤال مطابق لهذا النص');
  if (existing.some(q => q && q.id !== candidate.id && normalizeArabic(q.text).replace(/[؟?،,.!]/g,'') === normalizeArabic(candidate.text ?? '').replace(/[؟?،,.!]/g,''))) errors.push('سؤال مكرر بعد توحيد علامات الترقيم');
  return [...new Set(errors)];

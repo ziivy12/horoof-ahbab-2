@@ -59,18 +59,38 @@ test('admin routes refuse missing, forged and expired tokens; login refuses a wr
   assert.equal((await server.api('/admin/questions', undefined, {Authorization: `Bearer ${issueAdminToken('other-secret')}`})).status, 401);
 });
 
-test('new questions are drafts, unplayable until published; disabling removes them', async () => {
+test('a question added in the portal is playable at once; disabling and republishing work', async () => {
   const before = server.bank.playable.length;
-  const created = await server.api('/admin/questions', {...draft('ما المسطح المائي الواسع المالح الذي يغطي معظم الأرض؟'), status: 'published'}, admin);
+  const created = await server.api('/admin/questions', draft('ما المسطح المائي الواسع المالح الذي يغطي معظم الأرض؟'), admin);
   assert.equal(created.status, 200);
-  assert.equal(created.data.status, 'draft', 'a client cannot self-publish');
-  assert.equal(server.bank.playable.length, before);
-  const published = await emptyPost(`/admin/questions/${created.data.id}/publish`);
-  assert.equal(published.status, 'published');
+  assert.equal(created.data.status, 'published');
   assert.equal(server.bank.playable.length, before + 1);
   const disabled = await emptyPost(`/admin/questions/${created.data.id}/disable`);
   assert.equal(disabled.status, 'disabled');
   assert.equal(server.bank.playable.length, before);
+  assert.equal((await emptyPost(`/admin/questions/${created.data.id}/publish`)).status, 'published');
+  assert.equal(server.bank.playable.length, before + 1);
+});
+
+test('the portal needs only a question and an answer: letter, category and difficulty are filled in', async () => {
+  const before = server.bank.playable.length;
+  const {status, data} = await server.api('/admin/questions', {text: 'من جدي؟', answer: 'الناصر', variants: ['ناصر', 'أبو محمد'], letter: 'ا'}, admin);
+  assert.equal(status, 200);
+  assert.deepEqual([data.letter, data.category, data.difficulty, data.status, data.variants], ['ن', 'معرفة عامة', 'medium', 'published', ['ناصر']]);
+  assert.equal(server.bank.playable.length, before + 1);
+  for (const [text, answer] of [['', 'ناصر'], ['سؤال بلا إجابة؟', ''], ['سؤال إجابته رقم؟', '1990']]) {
+    const refused = await server.api('/admin/questions', {text, answer}, admin);
+    assert.equal(refused.status, 422);
+    assert.equal(refused.data.errors.length, 1);
+  }
+  assert.equal((await server.api('/admin/questions', {text: 'من جدي؟', answer: 'ناصر'})).status, 401, 'only the signed-in owner can add');
+});
+
+test('a repeated question that differs only in hamzas gets a clear message, not a server error', async () => {
+  assert.equal((await server.api('/admin/questions', draft('أين إبريق أحمد الأزرق؟'), admin)).status, 200);
+  const repeated = await server.api('/admin/questions', draft('اين ابريق احمد الازرق'), admin);
+  assert.equal(repeated.status, 422);
+  assert.deepEqual(repeated.data.errors, ['هذا السؤال موجود في البنك من قبل']);
 });
 
 test('validation rejects a wrong initial letter and duplicate text; definite article is ignored', async () => {
@@ -87,9 +107,9 @@ test('validation rejects a wrong initial letter and duplicate text; definite art
 
 test('editing keeps server-side status, id and creation date', async () => {
   const created = (await server.api('/admin/questions', draft('سؤال سيتم تعديل صياغته بعد قليل؟'), admin)).data;
-  const response = await fetch(`${server.url}/api/admin/questions/${created.id}`, {method: 'PUT', headers: {'Content-Type': 'application/json', ...admin}, body: JSON.stringify({...created, text: 'سؤال عُدلت صياغته بنجاح الآن؟', status: 'published', createdAt: '2000-01-01T00:00:00Z'})});
+  const response = await fetch(`${server.url}/api/admin/questions/${created.id}`, {method: 'PUT', headers: {'Content-Type': 'application/json', ...admin}, body: JSON.stringify({...created, text: 'سؤال عُدلت صياغته بنجاح الآن؟', status: 'disabled', createdAt: '2000-01-01T00:00:00Z'})});
   const updated: any = await response.json();
-  assert.equal(updated.status, 'draft');
+  assert.equal(updated.status, 'published');
   assert.equal(updated.createdAt, created.createdAt);
   assert.equal(updated.text, 'سؤال عُدلت صياغته بنجاح الآن؟');
 });
@@ -103,7 +123,7 @@ test('search filters by text, letter, status and category', async () => {
 });
 
 test('portal import always creates drafts and reports rejected rows by number', async () => {
-  const records = [draft('سؤال مستورد من ملف عن البحار والمحيطات؟', {status: 'published'}), draft('قصير'), draft('سؤال مستورد إجابته لا تطابق الحرف إطلاقًا؟', {answer: 'نهر', variants: []})];
+  const records = [draft('سؤال مستورد من ملف عن البحار والمحيطات؟', {status: 'published'}), draft(' ؟ '), draft('سؤال مستورد إجابته لا تطابق الحرف إطلاقًا؟', {answer: 'نهر', variants: []})];
   const {data} = await server.api('/admin/import', {format: 'json', content: JSON.stringify(records)}, admin);
   assert.equal(data.imported, 1);
   assert.deepEqual(data.rejected.map((r: any) => r.row), [2, 3]);

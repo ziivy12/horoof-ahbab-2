@@ -186,7 +186,7 @@ test('solo challenge runs to a score and keeps a personal best', async ({page}) 
   await expect(page.locator('.big-result')).toBeVisible();
 });
 
-test('question portal: login, create, publish', async ({page}) => {
+test('question portal: login, add a question that is live at once', async ({page}) => {
   await page.goto('/');
   await page.getByRole('button', {name: /بوابة الأسئلة/}).click();
   await page.locator('#admin-password').fill('wrong-password');
@@ -197,11 +197,13 @@ test('question portal: login, create, publish', async ({page}) => {
   await page.getByRole('button', {name: /إضافة سؤال/}).click();
   await page.getByPlaceholder('اكتب سؤالًا واضحًا له إجابة محددة…').fill('ما اسم أكبر محيط على سطح الأرض؟');
   await page.getByPlaceholder('الإجابة كاملة، مثل: الطنان').fill('المحيط الهادئ');
-  await page.locator('.admin-editor select').first().selectOption('م');
-  await page.getByPlaceholder('أضف مرجعًا أو ملاحظة تساعد المراجع').fill('فحص آلي');
-  await page.getByRole('button', {name: 'حفظ التعديلات'}).click();
-  await page.getByRole('button', {name: /نشر النسخة المحفوظة/}).click();
-  await expect(page.locator('.admin-editor-meta')).toContainText('منشور');
+  await expect(page.locator('.admin-auto-letter b')).toHaveText('م');
+  await page.getByRole('button', {name: 'إضافة إلى البنك'}).click();
+  await expect(page.locator('.admin-notice')).toContainText('جاهز للعب الآن');
+  await expect(page.locator('.admin-editor')).toHaveCount(0);
+  await page.getByPlaceholder('ابحث في السؤال أو الإجابة…').fill('ما اسم أكبر محيط على سطح الأرض');
+  await expect(page.locator('.admin-table tbody tr')).toHaveCount(1);
+  await expect(page.locator('.admin-table .admin-status')).toHaveText('منشور');
 });
 
 for (const width of [320, 360, 390, 430, 768, 1366, 1920]) test(`no horizontal overflow at ${width}px`, async ({page}) => {

@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import type {Question as EngineQuestion} from '../src/shared/engine';
-import {normalizeArabic, questionStats, validateQuestion, type Question} from '../src/shared/questions';
+import {answerInitial, normalizeArabic, questionStats, validateQuestion, type Question} from '../src/shared/questions';
 import type {Db} from './db';
 import {HttpError} from './security';
 
@@ -81,16 +81,31 @@ export class Bank {
     await this.reload();
     return this.find(q.id);
   }
-  async create(input: any): Promise<Question> {
-    const candidate = this.prepare(input), errors = this.validate(candidate);
+  /**
+   * A question typed into the portal: the letter comes from the answer, and spellings that start with
+   * another letter are left out because the game could not play the question with them.
+   */
+  private fromForm(input: any, base?: Question): Question {
+    const q = this.prepare(input, base), letter = answerInitial(q.answer);
+    return {
+      ...q, letter, variants: q.variants.filter(value => answerInitial(value) === letter),
+      category: q.category || 'معرفة عامة', difficulty: ['easy', 'medium', 'hard'].includes(q.difficulty) ? q.difficulty : 'medium'
+    };
+  }
+  private async save(candidate: Question): Promise<Question> {
+    const errors: string[] = [];
+    if (!candidate.answer) errors.push('اكتب الإجابة');
+    else if (!candidate.letter || !/^[ء-ي]$/.test(candidate.letter)) errors.push('اكتب الإجابة بحروف عربية');
+    else errors.push(...this.validate(candidate));
+    // The database refuses two published questions with one text, even when only the hamzas differ.
+    const print = fingerprint(candidate.text);
+    if (print && this.all.some(q => q.id !== candidate.id && fingerprint(q.text) === print)) errors.splice(0, errors.length, 'هذا السؤال موجود في البنك من قبل');
     if (errors.length) throw new HttpError(422, 'تعذر حفظ السؤال', errors);
     return this.write(candidate);
   }
-  async update(id: string, input: any): Promise<Question> {
-    const candidate = this.prepare(input, this.find(id)), errors = this.validate(candidate);
-    if (errors.length) throw new HttpError(422, 'تعذر حفظ السؤال', errors);
-    return this.write(candidate);
-  }
+  /** The owner adds questions directly: a new question is published at once, with no draft or source step. */
+  async create(input: any): Promise<Question> {return this.save({...this.fromForm(input), status: 'published'});}
+  async update(id: string, input: any): Promise<Question> {return this.save(this.fromForm(input, this.find(id)));}
   async setStatus(id: string, status: 'published' | 'disabled'): Promise<Question> {
     const q = {...this.find(id), status, updatedAt: new Date().toISOString()};
     if (status === 'published') {

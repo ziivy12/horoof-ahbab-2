@@ -194,13 +194,13 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .player-screen{display:flex;flex-direction:column;align-items:center;height:calc(100dvh - 78px);min-height:560px;overflow:hidden;padding:14px 18px 18px;max-width:520px}
 .player-top{height:78px;flex:none;width:100%;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
 .player-top h1{margin:4px 0 0;font-size:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.player-status{height:112px;flex:none;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;overflow:hidden;border:2px solid #b595ce55;border-radius:16px;background:#ffffff0a;padding:8px 14px;font-size:14px;color:#e7d9ef}
-.player-status b{font-size:20px;color:#fff;line-height:1.5;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.player-status .status-answer{color:#a2e4be}
-.player-status>svg{color:#ffe16a}
+
+
+
+
 .status-timer{display:inline-flex;align-items:center;gap:6px;color:#ffe17e;font-size:17px}
-.player-hint-slot{height:58px;flex:none;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.player-hint-slot .answer-hint{margin:0;width:100%;padding:8px 12px;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+
 .player-screen .buzzer{flex:none;margin:10px auto 18px;width:min(235px,62vw);height:min(235px,62vw)}
 .player-hint-btn{flex:none;width:100%;max-width:340px;height:58px;display:flex;align-items:center;justify-content:center;gap:9px;border-radius:16px;border:2px solid #b595ce70;background:#ffffff0d;color:#cdb8dc;font:inherit;font-size:16px;font-weight:700;touch-action:manipulation}
 .player-hint-btn.ready{background:#ffe16a;border-color:#fff0b0;color:#452661;cursor:pointer}
@@ -222,7 +222,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .revealed-answer span{display:block;font-size:17px;font-weight:700;color:#7a5a98}
 .revealed-answer strong{display:block;font-size:clamp(32px,4.2vw,62px);font-weight:900;line-height:1.35;color:#1f7a45;overflow-wrap:anywhere}
 .answering-box>span{font-size:15px}.answering-box b{font-size:22px;line-height:1.5;font-weight:900}
-.player-status .status-answer{font-size:25px;line-height:1.3}.status-timer{font-size:21px;font-weight:800;line-height:1.3}
+.status-timer{font-size:21px;font-weight:800;line-height:1.3}
 /* Laptop, TV and tablet: the board takes whatever height is left, so the question, the team and the answer always stay on screen. */
 @media(min-width:701px){
  .game-layout{align-items:start}
@@ -241,7 +241,7 @@ html:has(.player-screen),body:has(.player-screen){overflow:hidden;overscroll-beh
 .player-screen{--head:78px;--top:clamp(60px,12vh,78px);--status:clamp(100px,17vh,112px);--slot:clamp(46px,8vh,58px);--hint:clamp(48px,8vh,58px);--full:100vh}
 @supports(height:1svh){.player-screen{--top:clamp(60px,12svh,78px);--status:clamp(100px,17svh,112px);--slot:clamp(46px,8svh,58px);--hint:clamp(48px,8svh,58px);--full:100svh}}
 .player-screen{--bell:max(96px,min(235px,62vw,var(--full) - var(--head) - var(--top) - var(--status) - var(--slot) - var(--hint) - 56px));position:fixed;top:var(--head);left:0;right:0;width:100%;height:calc(var(--full) - var(--head));min-height:0;margin:0 auto;padding:10px 18px 14px;overflow:hidden auto;overscroll-behavior:contain;touch-action:manipulation}
-.player-top{height:var(--top)}.player-status{height:var(--status);padding-block:4px;gap:2px}.player-hint-slot{height:var(--slot)}.player-hint-btn{height:var(--hint)}
+.player-top{height:var(--top)}.player-hint-btn{height:var(--hint)}
 .player-screen .buzzer{position:relative;display:block;padding:0;margin:8px auto 24px;width:var(--bell);height:var(--bell);box-shadow:0 12px 0 #332043,0 15px 40px #21102c60;transition:none}
 .player-screen .buzzer.ready{box-shadow:0 12px 0 #b38329,0 15px 50px #ffc55220;animation:none}
 .player-screen .buzzer.pending{filter:brightness(1.12)}
@@ -301,16 +301,22 @@ html:has(.player-screen),body:has(.player-screen){overflow:hidden;overscroll-beh
 .player-screen{--top:clamp(52px,8vh,64px);--board:clamp(104px,21vh,270px)}
 @supports(height:1svh){.player-screen{--top:clamp(52px,8svh,64px);--board:clamp(104px,21svh,270px)}}
 .player-screen .buzzer strong{font-size:clamp(12px,calc(var(--bell) * .1),21px);white-space:nowrap;text-overflow:ellipsis}
-/* Copy 2 — participant phone: a bigger board. The status box holds two lines instead of three, and the space it frees,
-   with a share of the bell's, goes to the cells. The hint is a sentence, so its slot fits two lines. */
-.player-screen{--status:clamp(60px,9vh,74px);--slot:clamp(38px,6vh,50px);--rest:calc(var(--full) - var(--head) - var(--top) - var(--status) - var(--slot) - var(--hint) - 62px)}
-@supports(height:1svh){.player-screen{--status:clamp(60px,9svh,74px);--slot:clamp(38px,6svh,50px)}}
-.player-screen{--board:clamp(112px,calc(var(--rest) * .56),calc((100vw - 36px) * .85));--bell:max(88px,min(230px,58vw,var(--rest) - var(--board)))}
-.player-status{flex-direction:row;flex-wrap:wrap;align-content:center;justify-content:center;gap:0 8px}
-.player-status .status-timer{flex-basis:100%;justify-content:center}
-.player-hint-slot .answer-hint{display:flex;align-items:center;justify-content:center;height:100%;padding:0 10px;font-size:clamp(13px,1.9vh,16px);line-height:1.25;white-space:normal}
-.player-hint-slot .answer-hint span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+/* Copy 2 — participant phone: a bigger board. There is no status box: the time sits in the top corner, the bell says who has the
+   turn and what the answer was, and a used hint replaces its own button. Every slot keeps its height, so nothing moves. */
+.player-screen{--top:clamp(60px,9.2vh,70px);--rest:calc(var(--full) - var(--head) - var(--top) - var(--hint) - 54px)}
+@supports(height:1svh){.player-screen{--top:clamp(60px,9.2svh,70px)}}
+.player-screen{--board:clamp(112px,calc(var(--rest) * .62),calc((100vw - 28px) * .85));--bell:max(88px,min(230px,58vw,var(--rest) - var(--board)));padding-inline:14px}
+.player-top{position:relative;gap:0}.player-screen .player-top h1{line-height:1.45;font-size:clamp(19px,3.2vh,23px)}
+.player-timer{position:absolute;top:0;inset-inline-end:2px;display:inline-flex;align-items:center;gap:4px;color:#ffe17e;font-size:25px;font-weight:900;line-height:1.1}
+.player-timer.urgent{color:#ffb3a3}
+.player-screen .buzzer>svg{top:13%}
+.player-screen .buzzer strong{top:36%;height:32%;font-size:clamp(13px,calc(var(--bell) * .105),23px);line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+.player-screen .buzzer strong.long{font-size:clamp(11px,calc(var(--bell) * .082),18px)}
+.player-screen .buzzer span{top:69%;height:20%;left:14%;width:72%;font-size:clamp(10px,calc(var(--bell) * .062),13px);line-height:1.2}
+.player-screen .buzzer.news{color:#fff}
+.player-live{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.player-hint-btn.shown{background:#ffe16a;border-color:#fff0b0}
+.player-hint-btn .answer-hint{margin:0;padding:0 8px;background:none;font-size:clamp(13px,1.95vh,16px);line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .answer-hint b{letter-spacing:0}
-.player-status:has(.status-timer) b{max-width:calc(100% - 110px);-webkit-line-clamp:1}
-.player-status .status-answer{font-size:clamp(18px,3.2vh,25px);line-height:1.25;-webkit-line-clamp:1}
-.player-status>span:not(.status-timer){max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The bell's shading starts under its border; without this the gradient repeats there as two pale strips. */
+.buzzer{background-origin:border-box}

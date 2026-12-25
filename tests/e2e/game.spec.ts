@@ -50,10 +50,10 @@ test('host, two teams and public screen play a full exchange', async ({page: hos
   await expect(host.locator('.answering-box')).toContainText('النسور');
   await expect(display.locator('.buzzer-status')).toContainText('النسور');
   await expect(display.locator('.buzzer-status')).toHaveCSS('background-color', 'rgb(69, 184, 107)');
-  await expect(playerA.locator('.buzzer strong')).toHaveText('أنت الأسرع!');
+  await expect(playerA.locator('.buzzer strong')).toContainText('الجرس مع');
 
   await host.getByRole('button', {name: 'خاطئة'}).click();
-  await expect(playerB.locator('.buzzer strong')).toHaveText('دور فريقك الآن');
+  await expect(playerB.locator('.buzzer strong')).toHaveText('الدور مع الصقور');
   await host.getByRole('button', {name: 'خاطئة'}).click();
   await expect(display.locator('.revealed-answer')).toContainText('الإجابة');
   await expect(host.locator('.revealed-answer strong')).toBeVisible();
@@ -81,7 +81,7 @@ test('a correct answer colours the cell and the winning team chooses next', asyn
   // Participants see the board to follow progress, but it is read only: no cell can be chosen.
   await expect(playerA.locator('.player-board .hex-board')).toBeVisible();
   await expect(playerA.locator('.hex-cell:not(.disabled)')).toHaveCount(0);
-  await expect(playerA.locator('.player-status')).toContainText('إجابة صحيحة');
+  await expect(playerA.locator('.buzzer>span')).toContainText('صحيحة');
   await chooseLetter(host);
   await expect(host.locator('.public-question h2')).toBeVisible();
 });
@@ -98,7 +98,10 @@ test('a player asks for a hint once per board and everyone sees it, without the 
   const clue = (await host.locator('.answer-hint b').textContent())!;
   expect(clue.length).toBeGreaterThan(20);
   await expect(playerA.locator('.answer-hint b')).toHaveText(clue);
-  await expect(playerA.locator('.player-hint-btn')).toBeDisabled();
+  // The clue takes the place of the button, and the credit is spent for the rest of the board.
+  await expect(playerA.locator('button.player-hint-btn')).toHaveCount(0);
+  await host.getByRole('button', {name: 'صحيحة'}).click();
+  await expect(playerA.locator('button.player-hint-btn')).toBeDisabled();
   await expect(playerA.locator('.player-hint-btn')).toContainText('استخدمتوا التلميح');
 });
 
@@ -115,7 +118,7 @@ for (const size of [{width: 320, height: 568}, {width: 375, height: 667}, {width
   await player.evaluate(() => {
     const seen = new Set<string>(); (window as any).__seen = seen;
     const watch = () => {
-      seen.add(JSON.stringify(['.buzzer', '.buzzer>svg', '.buzzer strong', '.buzzer>span', '.player-hint-btn', '.player-status'].map(selector => {
+      seen.add(JSON.stringify(['.buzzer', '.buzzer>svg', '.buzzer strong', '.buzzer>span', '.player-hint-btn', '.player-top h1', '.player-board svg'].map(selector => {
         const box = document.querySelector(selector)!.getBoundingClientRect();
         return [box.x, box.y, box.width, box.height].map(value => Math.round(value * 10) / 10);
       }).concat([[scrollY, document.querySelector('.player-screen')!.scrollTop]])));
@@ -132,18 +135,18 @@ for (const size of [{width: 320, height: 568}, {width: 375, height: 667}, {width
   await chooseLetter(host);
   await expect(player.locator('.buzzer.ready')).toBeVisible();
   await press('.buzzer');
-  await expect(player.locator('.buzzer strong')).toHaveText('أنت الأسرع!');
+  await expect(player.locator('.buzzer strong')).toContainText('الجرس مع');
   await press('.player-hint-btn');
   await expect(player.locator('.answer-hint')).toBeVisible();
   await host.getByRole('button', {name: 'صحيحة'}).click();
-  await expect(player.locator('.player-status')).toContainText('إجابة صحيحة');
+  await expect(player.locator('.buzzer>span')).toContainText('صحيحة');
   await chooseLetter(host);
   await expect(player.locator('.buzzer.ready')).toBeVisible();
   await press('.buzzer');
   await host.getByRole('button', {name: 'خاطئة'}).click();
-  await expect(player.locator('.buzzer strong')).toHaveText('الفرصة للفريق الآخر');
+  await expect(player.locator('.buzzer strong')).toContainText('الدور مع');
   await host.getByRole('button', {name: 'خاطئة'}).click();
-  await expect(player.locator('.status-answer')).toBeVisible();
+  await expect(player.locator('.buzzer>span')).toHaveText('هذه هي الإجابة');
   await host.getByRole('button', {name: 'استراحة'}).click();
   await expect(player.locator('.buzzer strong')).toHaveText('استراحة قصيرة');
   await player.context().setOffline(true);

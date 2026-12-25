@@ -162,10 +162,23 @@ test('server timers move the turn and reveal the answer with nobody clicking', a
   (server.rooms as any).schedule(room);
   const transferred = await waitForState(socket, state => state.status === 'opponent');
   assert.equal(transferred.current.winner.team, 'b');
+  assert.ok(transferred.current.deadline - transferred.serverTime > 14_900, 'the next team starts with its full time');
   room.state = {...room.state, current: {...room.state.current!, deadline: Date.now() + 30}};
   (server.rooms as any).schedule(room);
   const resolved = await waitForState(socket, state => state.status === 'resolved');
   assert.equal(resolved.current.answerRevealed, true);
+});
+
+test('a judgment the host gave at the last moment counts although it arrives just after zero', async () => {
+  const host = await createRoom(server, {timerSeconds: 15}), a = await joinPlayer(server, host.code, 'أ', 'a');
+  const opened = await openQuestion(server, host);
+  await server.api(`/rooms/${host.code}/buzz`, {token: a.token, questionId: opened.current.id, attemptId: opened.current.attemptId});
+  const room = (await server.rooms.get(host.code))!;
+  room.state = {...room.state, current: {...room.state.current!, deadline: Date.now() - 100}};
+  (server.rooms as any).schedule(room);
+  const judged = await act(server, host, 'correct');
+  assert.equal(judged.status, 200);
+  assert.equal(room.state.lastResult!.team, 'a');
 });
 
 test('category help: per-team credit, cancel keeps it, apply spends it and narrows that one question', async () => {

@@ -91,6 +91,8 @@ export function playableQuestions(questions:Question[], config:Config):Question[
  return questions.filter(q=>q&&q.status==='published' && !validateQuestion(q,config.questionRule).length);
 }
 const RECENT_CATEGORY_MEMORY=4;
+/** A judgment the host gave as the time ran out may still be on its way to the server, so it counts this long after zero. */
+export const JUDGE_GRACE_MS=500;
 /** Extra answering time for the team that uses its hint. */
 export const HINT_EXTRA_SECONDS=10;
 function freshCategoryHelp(round:number):CategoryHelpState {return {round,used:{a:false,b:false},pending:null};}
@@ -309,7 +311,7 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
   s.status=q.failedTeams.length?'opponent':'answering';break;}
  case 'correct': {
   const q=active();assert(q.winner&&['answering','opponent'].includes(s.status),'لا يوجد فريق يجيب الآن');
-  assert(q.deadline===null||now<q.deadline,'انتهى وقت الإجابة؛ لا يمكن احتسابها صحيحة');
+  assert(q.deadline===null||now<q.deadline+JUDGE_GRACE_MS,'انتهى وقت الإجابة؛ لا يمكن احتسابها صحيحة');
   const cell=s.cells.find(c=>c.id===q.cellId)!;assert(!cell.owner,'احتُسبت الخلية مسبقًا');s.undoSnapshot=snapshot(s);
   cell.owner=q.winner.team;s.teams.find(t=>t.id===q.winner!.team)!.correctAnswers++;s.chooser=q.winner.team;q.deadline=null;q.answerRevealed=true;
   s.lastResult={questionId:q.id,cellId:q.cellId,question:structuredClone(q.question),team:q.winner.team,answeredAt:now};

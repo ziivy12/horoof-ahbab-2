@@ -1,6 +1,6 @@
 import {randomInt, randomUUID} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
-import {DEFAULT_CONFIG, applyCommand, cleanConfig, createGame, expireDeadline, playableQuestions, publicState, type Actor, type Command, type Config, type GameState, type TeamId} from '../src/shared/engine';
+import {DEFAULT_CONFIG, JUDGE_GRACE_MS, applyCommand, cleanConfig, createGame, expireDeadline, playableQuestions, publicState, type Actor, type Command, type Config, type GameState, type TeamId} from '../src/shared/engine';
 import type {Bank} from './bank';
 import type {Db} from './db';
 import {observe} from './metrics';
@@ -224,6 +224,8 @@ export class RoomManager {
   }
   /** Applies an expired timer, then arms the single timer for the next deadline. */
   private settle(room: Room): void {
+    const due = room.state.current?.deadline;
+    if (due && Date.now() < due + JUDGE_GRACE_MS) {this.schedule(room); return;}
     const next = expireDeadline(room.state);
     if (next !== room.state) {this.commit(room, next); return;}
     this.schedule(room);
@@ -234,7 +236,7 @@ export class RoomManager {
     const legacyTransfer = status === 'opponent' && current && !current.winner && current.failedTeams.length === 1 && !current.answerRevealed;
     if (legacyTransfer) {room.timer = setTimeout(() => this.settle(room), 0); return;}
     if (paused || !current?.deadline || !current.winner) return;
-    room.timer = setTimeout(() => this.settle(room), Math.max(0, current.deadline - Date.now()) + 2);
+    room.timer = setTimeout(() => this.settle(room), Math.max(0, current.deadline + JUDGE_GRACE_MS - Date.now()) + 2);
     room.timer.unref?.();
   }
 

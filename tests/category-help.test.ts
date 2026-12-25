@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {answerHint,applyCommand,createGame,publicState,type Actor,type Config,type GameState,type Question} from '../src/shared/engine';
+import {applyCommand,createGame,publicState,type Actor,type Config,type GameState,type Question} from '../src/shared/engine';
 
 const host:Actor={role:'host'};
 const playerA:Actor={role:'participant',participantId:'a-1',name:'أحمد',team:'a'};
 const playerB:Actor={role:'participant',participantId:'b-1',name:'بدر',team:'b'};
 const question=(id:string,answer:string,category:string,difficulty:string):Question=>({
- id,letter:'ب',text:`ما الإجابة الصحيحة لسؤال الاختبار ${id}؟`,answer,category,difficulty,status:'published'
+ id,letter:'ب',text:`ما الإجابة الصحيحة لسؤال الاختبار ${id}؟`,answer,category,difficulty,status:'published',hint:`جملة تقرّب جواب ${id}`
 });
 const bank:Question[]=[
  question('q1','البرق','علوم','medium'),question('q2','البلورة','علوم','hard'),
@@ -148,9 +148,35 @@ test('the recent-category memory stays out of what clients receive',()=>{
  for(const role of ['host','participant','display'] as const)assert.equal(publicState(selected(),role).recentCategories,undefined);
 });
 
-test('a hint reveals only part of the answer, once per team per round',()=>{
- assert.equal(answerHint('البرق').includes('ق'),false);
- assert.ok(answerHint('المحيط الهادئ').includes('_'));
+test('a question without a clue offers no hint and does not spend the credit',()=>{
+ let s=selected();delete s.current!.question.hint;
+ assert.equal(publicState(s,'participant').current.hasHint,false);
+ s=act(s,'buzz',{},playerA);
+ failsUnchanged(s,()=>act(s,'useHint',{},playerA));
+ assert.equal(s.categoryHelp.used.a,false);
+});
+
+test('the written clue is what everyone sees, and nobody receives it before it is used',()=>{
+ let s=selected();s.current!.question.hint='يلمع قبل الصوت';
+ for(const role of ['host','participant','display'] as const)assert.equal(JSON.stringify(publicState(s,role)).includes('يلمع قبل الصوت'),false);
+ s=act(act(s,'buzz',{},playerA),'useHint',{},playerA);
+ for(const role of ['host','participant','display'] as const)assert.equal(publicState(s,role).current.hint,'يلمع قبل الصوت');
+});
+
+test('using the hint gives that team ten more seconds, and the next team starts with the normal time',()=>{
+ let s=act(selected({timerSeconds:30}),'buzz',{},playerA);
+ const before=s.current!.deadline!;
+ s=act(s,'useHint',{},playerA);
+ assert.equal(s.current!.deadline,before+10_000);
+ s=act(s,'incorrect');
+ assert.equal(s.status,'opponent');
+ assert.equal(s.current!.deadline,1000+30_000);
+ let untimed=act(selected({timerSeconds:0}),'buzz',{},playerA);
+ untimed=act(untimed,'useHint',{},playerA);
+ assert.equal(untimed.current!.deadline,null);
+});
+
+test('a hint is used once per team per round and never sends the answer',()=>{
  let s=selected();
  // Not before anyone has pressed the buzzer.
  failsUnchanged(s,()=>act(s,'useHint',{},playerA));

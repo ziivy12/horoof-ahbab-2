@@ -9,23 +9,15 @@ import {HttpError, hashToken, newHostKey, newToken, safeEqual} from './security'
 
 export type SessionRole = 'host' | 'player' | 'display';
 export interface Session {role: SessionRole; participantId?: string}
-export interface Participant {id: string; name: string; team: TeamId; connections: number; rtts?: number[]}
-interface BuzzEntry {session: Session; payload: {questionId?: unknown; attemptId?: unknown}; pressedAt: number; resolve: (state: GameState) => void; reject: (error: unknown) => void}
+export interface Participant {id: string; name: string; team: TeamId; connections: number}
 export interface Room {
   code: string; local: boolean; hostKey: string; state: GameState; revision: number;
   participants: Map<string, Participant>; sessions: Map<string, Session>;
   connections: number; lastActive: number; timer?: NodeJS.Timeout; saveTimer?: NodeJS.Timeout; saving?: Promise<void>;
-  /** Presses collected for the current attempt until the slowest connection could have arrived. */
-  window?: {attemptId: string; entries: BuzzEntry[]; timer?: NodeJS.Timeout};
 }
 const TIMER_CHOICES = [0, 15, 30, 45, 60, 90];
 const MAX_PARTICIPANTS = 200;
 const SAVE_DELAY_MS = 40;
-// Each phone's one-way delay (half its measured round trip) is subtracted from its press time,
-// so the fastest hand wins rather than the fastest connection. Capped so a bad link cannot
-// stall the game, and so a phone cannot claim an unlimited head start.
-const MAX_COMPENSATION_MS = 250;
-const RTT_SAMPLES = 5;
 const ALLOWED_COMMANDS = new Set(['start', 'select', 'beginQuestion', 'requestCategoryHelp', 'useHint', 'applyCategoryHelp', 'cancelCategoryHelp', 'open', 'close', 'buzz', 'correct', 'transfer', 'incorrect', 'replace', 'reveal', 'cancel', 'pause', 'resume', 'nextRound', 'declare', 'undo', 'updateSettings']);
 const cleanName = (value: unknown, limit: number) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, limit);
 const arabic = /[؀-ۿ]/;
@@ -195,6 +187,7 @@ export class RoomManager {
     observe(`engine.${input.type}`, performance.now() - started);
     return room.state;
   }
+  /** The first press to arrive wins at once: nothing is held back or compared with a later one. */
   buzz(room: Room, session: Session, payload: {questionId?: unknown; attemptId?: unknown; team?: unknown}): GameState {
     if (session.role !== 'player') throw new HttpError(403, 'الجرس للمشاركين');
     const {questionId, attemptId} = payload ?? {};
@@ -202,51 +195,6 @@ export class RoomManager {
     // One participant has one possible buzz for an attempt, so retries over HTTP are harmless.
     return this.command(room, session, {id: `buzz:${session.participantId}:${attemptId}`.slice(0, 200), type: 'buzz', payload: {questionId, attemptId}});
   }
-  /** Records a round trip measured by the server for this participant's socket. */
-  recordRtt(room: Room, session: Session, rtt: number): void {
-    const member = session.participantId ? room.participants.get(session.participantId) : undefined;
-    if (!member || !Number.isFinite(rtt) || rtt < 0 || rtt > 5000) return;
-    member.rtts = [...(member.rtts ?? []), rtt].slice(-RTT_SAMPLES);
-  }
-  /** One-way delay estimate: half the median recent round trip, capped. */
-  delayOf(member?: Participant): number {
-    const rtts = [...(member?.rtts ?? [])].sort((a, b) => a - b);
-    if (!rtts.length) return 0;
-    return Math.min(MAX_COMPENSATION_MS, Math.round(rtts[Math.floor(rtts.length / 2)] / 2));
-  }
-  /**
-   * Presses are collected briefly and the earliest estimated press time wins: arrival minus that
-   * phone's delay. Every team is treated the same, with no hold for a winning streak. The window closes once the slowest
-   * connected phone could no longer beat the current leader.
-   */
-  buzzPaced(room: Room, session: Session, payload: {questionId?: unknown; attemptId?: unknown}): Promise<GameState> {
-    const member = session.participantId ? room.participants.get(session.participantId) : undefined;
-    const {status, current} = room.state;
-    const open = session.role === 'player' && member && status === 'buzzing' && current && !current.winner && !room.state.paused &&
-      payload?.attemptId === current.attemptId && payload?.questionId === current.id && !current.failedTeams.includes(member.team);
-    if (!open) return Promise.resolve().then(() => this.buzz(room, session, payload));
-    if (room.window && room.window.attemptId !== current!.attemptId) {clearTimeout(room.window.timer); this.closeWindow(room, room.window);}
-    room.window ??= {attemptId: current!.attemptId, entries: []};
-    const window = room.window!;
-    if (window.entries.some(entry => entry.session === session)) return Promise.resolve().then(() => this.buzz(room, session, payload));
-    const pressedAt = Date.now() - this.delayOf(member);
-    return new Promise<GameState>((resolve, reject) => {
-      window.entries.push({session, payload, pressedAt, resolve, reject});
-      const slowest = Math.max(0, ...[...room.participants.values()].filter(p => p.connections > 0).map(p => this.delayOf(p)));
-      const closesAt = Math.min(...window.entries.map(entry => entry.pressedAt)) + slowest;
-      clearTimeout(window.timer);
-      window.timer = setTimeout(() => this.closeWindow(room, window), Math.max(0, closesAt - Date.now()));
-    });
-  }
-  private closeWindow(room: Room, window: NonNullable<Room['window']>): void {
-    if (room.window === window) room.window = undefined;
-    const ordered = [...window.entries].sort((a, b) => a.pressedAt - b.pressedAt);
-    for (const entry of ordered) {
-      try {entry.resolve(this.buzz(room, entry.session, entry.payload));}
-      catch (error) {entry.reject(error);}
-    }
-  }
-
   async updateParticipant(room: Room, id: string, change: {team?: unknown; remove?: unknown}) {
     const member = room.participants.get(id);
     if (!member) throw new HttpError(404, 'المشارك غير موجود');

@@ -66,19 +66,12 @@ test('a team that won three buzzes in a row is not held back', async () => {
   assert.ok(Date.now() - started < 400);
 });
 
-test('a phone on a slower connection is credited with its delay', async () => {
-  const host = await createRoom(server, {size: 6}), fast = await joinPlayer(server, host.code, 'سريع', 'a'), slow = await joinPlayer(server, host.code, 'بطيء', 'b');
-  const room = (await server.rooms.get(host.code))!;
-  // Pretend both phones are connected: the fast one has no delay, the slow one 200 ms each way.
-  for (const [id, rtt] of [[fast.participantId, 0], [slow.participantId, 400]] as const) {
-    const member = room.participants.get(id)!; member.connections = 1; member.rtts = [rtt, rtt, rtt];
-  }
-  const opened = await openQuestion(server, host, 5);
-  const buzz = (player: {token: string}) => server.api(`/rooms/${host.code}/buzz`, {token: player.token, questionId: opened.current.id, attemptId: opened.current.attemptId});
-  const first = buzz(fast);
-  await new Promise(resolve => setTimeout(resolve, 100));
-  // Arrives 100 ms later but, after its 200 ms delay, was pressed 100 ms earlier.
-  const second = await buzz(slow);
-  assert.equal(second.data.current.winner.team, 'b');
-  assert.equal((await first).status, 409);
+test('the first press to arrive wins at once, whatever the other phones in the room are like', async () => {
+  const host = await createRoom(server, {size: 6}), first = await joinPlayer(server, host.code, 'أول', 'a'), second = await joinPlayer(server, host.code, 'ثان', 'b');
+  const opened = await openQuestion(server, host, 5), room = (await server.rooms.get(host.code))!;
+  const press = (player: {token: string}) => server.rooms.buzz(room, server.rooms.authenticate(room, player.token)!, {questionId: opened.current.id, attemptId: opened.current.attemptId});
+  // The winner is known in the same call, so there is no window in which the game waits.
+  assert.equal(press(first).current!.winner!.team, 'a');
+  assert.throws(() => press(second));
+  assert.equal(room.state.current!.winner!.team, 'a');
 });

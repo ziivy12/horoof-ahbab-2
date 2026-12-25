@@ -1,11 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {answerKey, qualityErrors} from '../scripts/question-quality';
+import {answerKey, hintErrors, qualityErrors} from '../scripts/question-quality';
 
-const bank = JSON.parse(readFileSync('data/starter_questions_draft.json', 'utf8')) as {text: string; answer: string; letter: string}[];
+const bank = JSON.parse(readFileSync('data/starter_questions_draft.json', 'utf8')) as {text: string; answer: string; letter: string; hint: string}[];
 test('no bank question shows its answer, is schoolbook filler, or is left unfinished', () => {
   assert.deepEqual(bank.flatMap(q => qualityErrors(q).map(error => `${q.text} => ${q.answer}: ${error}`)), []);
+});
+test('every question has its own clue in words, and no clue says the answer', () => {
+  assert.deepEqual(bank.flatMap(q => hintErrors(q).map(error => `${q.answer}: ${error}`)), []);
+  assert.ok(hintErrors({answer: 'الذئب', hint: 'حيوان يشبه الذئب'}).length);
+  assert.ok(hintErrors({answer: 'الذئب'}).length);
+  assert.ok(hintErrors({answer: 'الذئب', hint: 'اسمه من ثلاثة أحرف'}).length);
 });
 test('every answer appears once and every letter is well stocked', () => {
   assert.equal(new Set(bank.map(q => answerKey(q.answer))).size, bank.length);

@@ -95,8 +95,9 @@ test('a player asks for a hint once per board and everyone sees it, without the 
   await expect(host.locator('.answering-box')).toContainText('النسور');
   // Still open while the player's team holds the answer.
   await playerA.locator('.player-hint-btn').click();
-  await expect(host.locator('.answer-hint')).toContainText('_');
-  await expect(playerA.locator('.answer-hint')).toContainText('_');
+  const clue = (await host.locator('.answer-hint b').textContent())!;
+  expect(clue.length).toBeGreaterThan(20);
+  await expect(playerA.locator('.answer-hint b')).toHaveText(clue);
   await expect(playerA.locator('.player-hint-btn')).toBeDisabled();
   await expect(playerA.locator('.player-hint-btn')).toContainText('استخدمتوا التلميح');
 });

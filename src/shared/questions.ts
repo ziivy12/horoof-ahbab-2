@@ -17,6 +17,8 @@ export interface Question {
  createdAt: string;
  updatedAt: string;
  verification: string;
+ /** A clue in words, shown when a team uses its hint. Empty: this question offers no hint. */
+ hint?: string;
 }
 export function normalizeArabic(value: string): string {
  return String(value ?? '').normalize('NFC').replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '').replace(/ـ/g, '').replace(/\s+/g, ' ').trim();
@@ -60,6 +62,7 @@ export function validateQuestion(candidate: Partial<Question>, existing: Questio
  else if (candidate.answer.length > 300) errors.push('الإجابة طويلة جدًا؛ الحد الأقصى 300 حرف');
  if (!Array.isArray(candidate.variants) || candidate.variants.some(v => typeof v !== 'string' || !normalizeArabic(v))) errors.push('بدائل الإجابة يجب أن تكون قائمة نصوص غير فارغة');
  else if (candidate.variants.some(v => answerInitial(v) !== candidate.letter)) errors.push('كل بديل للإجابة يجب أن يبدأ بالحرف المحدد');
+ if (candidate.hint !== undefined && (typeof candidate.hint !== 'string' || candidate.hint.length > 120)) errors.push('التلميح طويل جدًا؛ الحد الأقصى 120 حرفًا');
  if (typeof candidate.category !== 'string' || !candidate.category.trim()) errors.push('التصنيف مطلوب');
  if (!['easy','medium','hard'].includes(String(candidate.difficulty))) errors.push('مستوى الصعوبة غير صالح');
  if (!['draft','published','disabled'].includes(String(candidate.status))) errors.push('حالة المراجعة غير صالحة');

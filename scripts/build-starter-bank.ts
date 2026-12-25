@@ -1,6 +1,7 @@
 // Builds data/starter_questions_draft.json from:
 //   data/starter_questions_source.tsv  the original bank (IDs by line number, kept stable)
 //   data/bank/*.txt                    added questions: question|answer|variants|category|difficulty
+//   data/hints.txt                     answer|hint, one clue in words for every question
 // For data/bank lines the letter is taken from the answer itself, variants that start with another
 // letter are dropped, and the ID is a hash of the question text, so reordering never changes IDs.
 // Every record is checked with the shared validator; exact duplicate questions are skipped.
@@ -8,7 +9,7 @@ import {createHash} from 'node:crypto';
 import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {answerInitial, validateQuestion, type Question} from '../src/shared/questions';
-import {answerKey, qualityErrors} from './question-quality';
+import {answerKey, hintErrors, qualityErrors} from './question-quality';
 
 const CATEGORIES: Record<string, string> = {
   G: 'جغرافيا', H: 'تاريخ', S: 'علوم', A: 'حيوانات وطبيعة', R: 'رياضة', D: 'الحياة اليومية',
@@ -60,6 +61,12 @@ for (const file of readdirSync('data/bank').filter(name => name.endsWith('.txt')
     if (answers.has(answerKey(answer))) {repeated.push(`${where} ${answer}`); return;}
     records.push(record); seen.add(print(text)); answers.set(answerKey(answer), text);
   });
+}
+const hints = new Map(readFileSync('data/hints.txt', 'utf8').split(/\r?\n/).filter(line => line && !line.startsWith('#')).map(line => {const at = line.indexOf('|'); return [answerKey(line.slice(0, at)), line.slice(at + 1).trim()] as const;}));
+for (const record of records) {
+  record.hint = hints.get(answerKey(record.answer)) ?? '';
+  const errors = hintErrors({answer: record.answer, hint: record.hint});
+  if (errors.length) failures.push(`تلميح ${record.answer}: ${errors.join('، ')}`);
 }
 if (failures.length) {console.error(failures.join('\n')); process.exit(1);}
 writeFileSync('data/starter_questions_draft.json', JSON.stringify(records, null, 2) + '\n');

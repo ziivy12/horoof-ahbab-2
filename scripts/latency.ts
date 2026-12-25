@@ -15,8 +15,6 @@ const samples: Record<string, number[]> = {};
 const record = (name: string, value: number) => (samples[name] ??= []).push(value);
 const open = (auth: object) => new Promise<Socket>((resolve, reject) => {
   const socket = io(base, {auth, transports: ['websocket'], reconnection: false});
-  // Answer the server's round-trip probes like a real phone, so buzz compensation is included.
-  socket.on('rtt', (ack: unknown) => {if (typeof ack === 'function') ack();});
   socket.once('connect', () => resolve(socket)); socket.once('connect_error', reject);
 });
 const pushed = (socket: Socket, test: (state: any) => boolean) => new Promise<number>((resolve, reject) => {

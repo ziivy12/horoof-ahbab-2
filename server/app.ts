@@ -127,7 +127,7 @@ export async function buildApp(options: AppOptions) {
   });
   app.post<{Params: {code: string}; Body: any}>('/api/rooms/:code/buzz', async request => {
     const room = await roomOf(request.params.code), session = sessionOf(room, (request.body as any)?.token);
-    await rooms.buzzPaced(room, session, (request.body as any) ?? {});
+    rooms.buzz(room, session, (request.body as any) ?? {});
     return rooms.project(room, session.role);
   });
   app.post<{Params: {code: string; id: string}; Body: any}>('/api/rooms/:code/participants/:id', async request => {
@@ -234,23 +234,9 @@ export async function buildApp(options: AppOptions) {
       if (![...room.sessions.values()].includes(session)) throw new HttpError(401, 'انتهت صلاحية الجلسة');
     };
     socket.on('action', (command: unknown, ack: unknown) => respond(socket, room, session, ack, () => {live(); rooms.command(room, session, command);}));
-    socket.on('buzz', async (payload: any, ack: unknown) => {
-      if (typeof ack !== 'function') return;
-      try {live(); await rooms.buzzPaced(room, session, payload ?? {}); (ack as Ack)({ok: true, state: rooms.project(room, session.role)});}
-      catch (error) {const failure = toHttpError(error); (ack as Ack)({ok: false, status: failure.status, error: failure.message});}
-    });
+    socket.on('buzz', (payload: any, ack: unknown) => respond(socket, room, session, ack, () => {live(); rooms.buzz(room, session, payload ?? {});}));
     socket.on('heartbeat', (ack: unknown) => {room.lastActive = Date.now(); if (typeof ack === 'function') (ack as Ack)({serverTime: Date.now()});});
-    // Round trips measured from the server feed buzz compensation; a phone that does not answer is ignored.
-    let rttTimer: NodeJS.Timeout | undefined;
-    if (session.role === 'player') {
-      const measure = () => {
-        const sent = performance.now();
-        socket.timeout(2000).emit('rtt', (timedOut: unknown) => {if (!timedOut) rooms.recordRtt(room, session, performance.now() - sent);});
-      };
-      measure();
-      rttTimer = setInterval(measure, 3000);
-    }
-    socket.on('disconnect', () => {clearInterval(rttTimer); rooms.connectionChanged(room, session, -1);});
+    socket.on('disconnect', () => {rooms.connectionChanged(room, session, -1);});
   });
 
   const sweeper = setInterval(() => void rooms.sweep().catch(error => console.error(JSON.stringify({level: 'error', msg: 'sweep failed', error: error.message}))), 600_000);

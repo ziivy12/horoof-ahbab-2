@@ -8,10 +8,10 @@ export const fingerprint = (text: string) => normalizeArabic(text).replace(/[Ø£Ø
 const rowToQuestion = (row: any): Question => ({
   id: row.id, letter: row.letter, text: row.text, answer: row.answer,
   variants: typeof row.variants === 'string' ? JSON.parse(row.variants) : row.variants,
-  category: row.category, difficulty: row.difficulty, status: row.status, verification: row.verification,
+  category: row.category, difficulty: row.difficulty, status: row.status, verification: row.verification, hint: row.hint,
   createdAt: new Date(row.created_at).toISOString(), updatedAt: new Date(row.updated_at).toISOString()
 });
-const COLUMNS = 'id, letter, text, fingerprint, answer, variants, category, difficulty, status, verification, created_at, updated_at';
+const COLUMNS = 'id, letter, text, fingerprint, answer, variants, category, difficulty, status, verification, hint, created_at, updated_at';
 
 /** Published questions stay in memory: picking a question never touches the database. */
 export class Bank {
@@ -65,7 +65,7 @@ export class Bank {
       letter: String(input?.letter ?? ''), text: String(input?.text ?? '').trim(), answer: String(input?.answer ?? '').trim(),
       variants: variants.map((value: unknown) => String(value).trim()).filter(Boolean),
       category: String(input?.category ?? '').trim(), difficulty: String(input?.difficulty ?? '') as Question['difficulty'],
-      status: base?.status ?? 'draft', verification: String(input?.verification ?? '').trim(),
+      status: base?.status ?? 'draft', verification: String(input?.verification ?? '').trim(), hint: String(input?.hint ?? '').trim(),
       createdAt: base?.createdAt ?? now, updatedAt: now
     };
   }
@@ -73,11 +73,11 @@ export class Bank {
 
   async write(q: Question): Promise<Question> {
     await this.db.query(
-      `insert into questions (${COLUMNS}) values ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12)
+      `insert into questions (${COLUMNS}) values ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13)
        on conflict (id) do update set letter=excluded.letter, text=excluded.text, fingerprint=excluded.fingerprint, answer=excluded.answer,
        variants=excluded.variants, category=excluded.category, difficulty=excluded.difficulty, status=excluded.status,
-       verification=excluded.verification, updated_at=excluded.updated_at`,
-      [q.id, q.letter, q.text, fingerprint(q.text), q.answer, JSON.stringify(q.variants), q.category, q.difficulty, q.status, q.verification, q.createdAt, q.updatedAt]);
+       verification=excluded.verification, hint=excluded.hint, updated_at=excluded.updated_at`,
+      [q.id, q.letter, q.text, fingerprint(q.text), q.answer, JSON.stringify(q.variants), q.category, q.difficulty, q.status, q.verification, q.hint ?? '', q.createdAt, q.updatedAt]);
     await this.reload();
     return this.find(q.id);
   }
@@ -147,11 +147,11 @@ export class Bank {
     if (accepted.length) {
       const rows = accepted.map(q => ({
         id: q.id, letter: q.letter, text: q.text, fingerprint: fingerprint(q.text), answer: q.answer, variants: q.variants, category: q.category,
-        difficulty: q.difficulty, status: q.status, verification: q.verification, created_at: q.createdAt, updated_at: q.updatedAt
+        difficulty: q.difficulty, status: q.status, verification: q.verification, hint: q.hint ?? '', created_at: q.createdAt, updated_at: q.updatedAt
       }));
       await this.db.query(
         `insert into questions (${COLUMNS}) select ${COLUMNS} from jsonb_to_recordset($1::jsonb) as r(id text, letter text, text text, fingerprint text,
-         answer text, variants jsonb, category text, difficulty text, status text, verification text, created_at timestamptz, updated_at timestamptz)
+         answer text, variants jsonb, category text, difficulty text, status text, verification text, hint text, created_at timestamptz, updated_at timestamptz)
          on conflict do nothing`,
         [JSON.stringify(rows)]);
     }
@@ -160,7 +160,7 @@ export class Bank {
   }
 }
 
-const CSV_FIELDS = ['id', 'letter', 'text', 'answer', 'variants', 'category', 'difficulty', 'status', 'verification', 'createdAt', 'updatedAt'] as const;
+const CSV_FIELDS = ['id', 'letter', 'text', 'answer', 'variants', 'category', 'difficulty', 'status', 'verification', 'hint', 'createdAt', 'updatedAt'] as const;
 /** RFC 4180 reader: quoted fields may contain commas, quotes and line breaks. */
 export function parseCsv(content: string): Record<string, string>[] {
   const rows: string[][] = [];

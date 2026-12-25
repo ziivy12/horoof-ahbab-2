@@ -8,6 +8,8 @@ export interface Question {
  id: string; letter: string; text: string; question?: string; answer: string; variants?: string[];
  category: string; difficulty: string; status: 'published' | 'draft' | 'disabled';
  createdAt?: string; updatedAt?: string; verificationNote?: string;
+ /** A clue in words; see the useHint command. */
+ hint?: string;
 }
 export interface Config {
  competitionName: string; hostName: string; teamNames: [string,string]; colors: [string,string];
@@ -28,7 +30,7 @@ export interface BuzzerWinner {participantId: string; name: string; team: TeamId
 export interface ActiveQuestion {
  id: string; attemptId: string; cellId: string; question: Question; winner: BuzzerWinner | null;
  failedTeams: TeamId[]; deadline: number | null; answerRevealed: boolean; helpCategories?: string[];
- /** Partly masked answer, shown to everyone once a team uses its hint. */
+ /** The question's clue, shown to everyone once a team uses its hint. */
  hint?: string;
 }
 export interface CategoryHelpRequest {team:TeamId; requestId:string; questionId:string; attemptId:string; wasBuzzing:boolean; cellId?:string}
@@ -89,14 +91,8 @@ export function playableQuestions(questions:Question[], config:Config):Question[
  return questions.filter(q=>q&&q.status==='published' && !validateQuestion(q,config.questionRule).length);
 }
 const RECENT_CATEGORY_MEMORY=4;
-/** Shows the opening letters of each word, about a third of it, and masks the rest. */
-export function answerHint(answer:string):string {
- return normalizeArabic(answer).split(' ').map(word=>{
-  const letters=[...word],prefix=word.startsWith('ال')&&letters.length>3?2:0;
-  const shown=prefix+Math.max(1,Math.ceil((letters.length-prefix)/3));
-  return letters.map((letter,index)=>index<shown?letter:'_').join(' ');
- }).join('   ');
-}
+/** Extra answering time for the team that uses its hint. */
+export const HINT_EXTRA_SECONDS=10;
 function freshCategoryHelp(round:number):CategoryHelpState {return {round,used:{a:false,b:false},pending:null};}
 /** Upgrade a cloned legacy state without touching its active question or help credits. */
 function initializeState(s:GameState,questions:Question[]=[]):void {
@@ -283,7 +279,11 @@ export function applyCommand(state:GameState,command:Command,actor:Actor,questio
   assert(['answering','opponent'].includes(s.status)&&holder?.team===team,'التلميح متاح بعد ضغط الجرس للفريق صاحب الدور');
   assert(!s.categoryHelp.used[team as TeamId],'استخدم هذا الفريق تلميحه في هذه اللعبة');
   assert(!s.current.hint,'ظهر التلميح بالفعل لهذا السؤال');
-  s.current.hint=answerHint(s.current.question.answer);
+  const clue=s.current.question.hint?.trim();
+  assert(clue,'لا يوجد تلميح لهذا السؤال');
+  s.current.hint=clue;
+  if(s.current.deadline)s.current.deadline+=HINT_EXTRA_SECONDS*1000;
+  else if(s.paused&&s.pauseRemaining)s.pauseRemaining+=HINT_EXTRA_SECONDS*1000;
   s.categoryHelp.used[team as TeamId]=true;break;}
  case 'applyCategoryHelp':{
   const {cell,pending}=pendingHelp();
@@ -363,6 +363,7 @@ export function expireDeadline(state:GameState,now=Date.now()):GameState {
 }
 export function publicState(state:GameState,role:Role):any {
  const s:any=structuredClone(state);initializeState(s);delete s.undoSnapshot;delete s.processedCommandIds;delete s.recentCategories;
+ const hasHint=!!state.current?.question.hint?.trim();
  if(s.lastResult){
   const result=s.lastResult,q=result.question,text=role==='host'||(role==='display'&&s.config.showQuestion)?(q.text??q.question):'';
   s.lastResult={questionId:result.questionId,cellId:result.cellId,team:result.team,answeredAt:result.answeredAt,question:{id:q.id,letter:q.letter,text,question:text,category:q.category,answer:q.answer,variants:q.variants}};
@@ -376,7 +377,7 @@ export function publicState(state:GameState,role:Role):any {
   }
  }
  // Difficulty never leaves the server, not even to the host.
- if(s.current?.question)delete s.current.question.difficulty;
+ if(s.current?.question){s.current.hasHint=hasHint;delete s.current.question.difficulty;delete s.current.question.hint;}
  if(s.config.mode==='hidden'&&role!=='host')s.cells=s.cells.map((c:Cell)=>({...c,letter:c.id===s.current?.cellId||c.id===s.preSelectedCellId||c.owner?c.letter:''}));
  return s;
 }

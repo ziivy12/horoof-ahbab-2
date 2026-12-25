@@ -134,7 +134,9 @@ export class Bank {
         ...(preserve && record?.createdAt ? {createdAt: record.createdAt} : {}),
         ...(preserve && record?.updatedAt ? {updatedAt: record.updatedAt} : {updatedAt: now})
       };
-      const errors = validateQuestion(candidate, accepted);
+      // The fingerprint lookup below finds every repeated text. Comparing each row with all rows before it
+      // made the start-up time grow with the square of the bank, and the site stays closed until it ends.
+      const errors = validateQuestion(candidate);
       if (knownIds.has(candidate.id)) errors.push('معرّف السؤال موجود مسبقًا');
       if (knownPrints.has(fingerprint(candidate.text))) errors.push('يوجد سؤال مطابق لهذا النص');
       if (errors.length) {rejected.push({row, errors: [...new Set(errors)]}); return;}
